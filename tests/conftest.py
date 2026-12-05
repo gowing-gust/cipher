@@ -27,7 +27,7 @@ def make_client(data_dir, **kw):
 
     from backend.api.app import create_app
     app = create_app(data_dir, **kw)
-    app.state.ctx.settings.update({"pbkdf2_iterations": 210_000})
+    app.state.ctx.settings.update({"argon2_memory_mib": 19, "argon2_iterations": 1})  # fast but valid
     c = TestClient(app, base_url="http://127.0.0.1", headers={"X-Cipher-Client": "1"})
     c.data_dir = Path(data_dir)
     c.ctx = app.state.ctx

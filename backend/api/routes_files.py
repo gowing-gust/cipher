@@ -15,7 +15,7 @@ from ..core.fileops import check_free_space, unlink_quiet
 from ..errors import AppError
 from ..services.jobs import JobOptions
 from .context import AppContext, Ctx, ok
-from .schemas import ID_PATTERN, FileJobRequest, VerifyJobRequest
+from .schemas import ID_PATTERN, FileJobRequest, ReencryptJobRequest, VerifyJobRequest
 
 router = APIRouter(prefix="/api/v1", tags=["files"])
 WRITE_BUFFER = 4 * 1024 * 1024
@@ -64,12 +64,12 @@ def delete_upload(upload_id: str, ctx: Ctx) -> dict[str, Any]:
     return ok({"deleted": ctx.uploads.delete(upload_id)})
 
 
-def _options(ctx: AppContext, destination: str, hide: bool | None) -> JobOptions:
+def _options(ctx: AppContext, destination: str, hide: bool | None, new_secret: ce.Secret | None = None) -> JobOptions:
     params = ctx.encryption_params()
     return JobOptions(
-        iterations=params["iterations"], chunk_size=params["chunk_size"],
+        password_kdf=params["password_kdf"], chunk_size=params["chunk_size"],
         hide_filename=ctx.settings.settings.hide_filenames if hide is None else hide,
-        output_dir=ctx.settings.output_dir() if destination == "folder" else None)
+        output_dir=ctx.settings.output_dir() if destination == "folder" else None, new_secret=new_secret)
 
 
 def _accepted(data: dict[str, Any]) -> JSONResponse:
@@ -93,6 +93,25 @@ def decrypt_file(req: FileJobRequest, ctx: Ctx) -> JSONResponse:
         raise ce.ContentNotAllowedError(ce.content_refusal(up.cipher_info["content"]))
     secret = ctx.resolve_secret(req.credential, encrypting=False)
     job = ctx.jobs.submit("decrypt", up, secret, req.credential.mode, _options(ctx, req.destination, None))
+    return _accepted(job.public())
+
+
+@router.post("/reencrypt/file", status_code=202,
+             summary="Re-encrypt an encrypted file with a new key or password (key rotation)")
+def reencrypt_file(req: ReencryptJobRequest, ctx: Ctx) -> JSONResponse:
+    """Produces a NEW encrypted file; the uploaded original is not changed.
+
+    The new file is verified with the new credential before it is offered.
+    """
+    up = ctx.uploads.get(req.upload_id)
+    if up.cipher_info is None:
+        raise ce.FormatError(up.cipher_error or "This is not a CIPHER encrypted file.")
+    if up.cipher_info["content"] not in ce.USER_CONTENT:
+        raise ce.ContentNotAllowedError(ce.content_refusal(up.cipher_info["content"]))
+    old = ctx.resolve_secret(req.credential, encrypting=False)
+    new = ctx.resolve_secret(req.new_credential, encrypting=True)
+    mode = f"{req.credential.mode}->{req.new_credential.mode}"
+    job = ctx.jobs.submit("reencrypt", up, old, mode, _options(ctx, req.destination, None, new))
     return _accepted(job.public())
 
 

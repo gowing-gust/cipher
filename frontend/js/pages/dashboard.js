@@ -2,16 +2,9 @@ import { del, get, post } from "../api.js";
 import { refreshStatus, state } from "../state.js";
 import { $, esc, icon, tip, ago, fmtBytes, fmtDuration, errorNotice, toast, confirmDialog, triggerDownload } from "../ui.js";
 import { startOnboarding } from "../onboarding.js";
+import { entryHtml } from "../activity-format.js";
 
-export const title = "Dashboard";
-
-const OPS = {
-  text_encrypt: "Encrypted text", text_decrypt: "Decrypted text", file_encrypt: "Encrypted a file", file_decrypt: "Decrypted a file",
-  file_verify: "Verified a file", key_generate: "Generated a stored key", key_generate_onetime: "Generated a one-time key",
-  key_import: "Imported a key", key_export: "Exported a key backup", key_delete: "Deleted a key",
-  keystore_create: "Created the key store", keystore_unlock: "Unlocked the key store", keystore_password: "Changed the key store password",
-};
-const MODES = { password: "password", key: "stored key", raw: "raw key" };
+export const title = "Home";
 
 export function render(root) {
   root.innerHTML = `
@@ -21,7 +14,7 @@ export function render(root) {
       <div class="hero-body"><h2 id="d-h">Welcome to CIPHER</h2>
         <p>Encrypt text and files on this computer with a password or a key. Everything happens locally: nothing is uploaded to the internet,
           and there is no account. CIPHER cannot recover a forgotten password — keep yours safe.</p></div>
-      <div class="btn-row"><button class="btn btn-primary" type="button" data-tour>${icon("spark")}Start the guided tour</button><a class="btn btn-ghost" href="#/help">${icon("help")}Help</a></div>
+      <div class="btn-row"><button class="btn btn-primary" type="button" data-tour>${icon("spark")}Start the guided tour</button><a class="btn btn-ghost" href="#/about">${icon("help")}Documentation</a></div>
     </section>
 
     <section aria-labelledby="d-qa"><h2 id="d-qa" class="sr-only">Quick actions</h2>
@@ -30,19 +23,19 @@ export function render(root) {
         <a class="action" href="#/text-decrypt"><span class="a-icon">${icon("unlock")}</span><span class="a-title">Decrypt text</span><span class="a-sub">Read a CIPHER1. message with its password or key.</span></a>
         <a class="action" href="#/file-encrypt"><span class="a-icon">${icon("file-lock")}</span><span class="a-title">Encrypt a file</span><span class="a-sub">Any file type; the original is never changed.</span></a>
         <a class="action" href="#/file-decrypt"><span class="a-icon">${icon("file-open")}</span><span class="a-title">Decrypt a file</span><span class="a-sub">Verify and restore a .cipher file.</span></a>
-        <a class="action" href="#/keys"><span class="a-icon">${icon("key")}</span><span class="a-title">Key manager</span><span class="a-sub">Generate, back up and restore keys.</span></a>
+        <a class="action" href="#/keys"><span class="a-icon">${icon("key")}</span><span class="a-title">Key management</span><span class="a-sub">Generate, rotate, back up and restore keys.</span></a>
       </div></section>
 
     <div class="grid grid-3">
       <section class="card" aria-labelledby="d-s"><div class="card-head"><h2 id="d-s">${icon("shield")}System status</h2><button class="icon-btn" type="button" data-refresh aria-label="Refresh status">${icon("refresh")}</button></div><div data-status></div></section>
-      <section class="card" aria-labelledby="d-a"><div class="card-head"><h2 id="d-a">${icon("clock")}Recent activity ${tip("Only what was done and when — never your text, file names, passwords or keys. You can switch this off in Settings.")}</h2><button class="btn btn-ghost btn-sm" type="button" data-clear-act>Clear</button></div><div data-activity></div></section>
+      <section class="card" aria-labelledby="d-a"><div class="card-head"><h2 id="d-a">${icon("clock")}Recent activity ${tip("Only what was done and when — never your text, file names, passwords or keys. You can switch this off in Application settings.")}</h2><button class="btn btn-ghost btn-sm" type="button" data-clear-act>Clear</button></div><div data-activity></div></section>
       <section class="card" aria-labelledby="d-i"><div class="card-head"><h2 id="d-i">${icon("info")}Security at a glance</h2></div>
         <ul class="small muted">
           <li><strong>AES-256-GCM</strong> authenticated encryption: changed or damaged data is detected and refused.</li>
-          <li>Passwords are stretched with <strong>PBKDF2-HMAC-SHA256</strong> (<span data-iter>…</span> iterations) to slow down guessing.</li>
+          <li>Passwords are turned into keys with <strong data-kdf>…</strong>, which makes every guess slow and memory-hungry.</li>
           <li>A fresh random salt and nonce for every encryption.</li>
           <li>CIPHER only listens on this computer (127.0.0.1)<span data-session></span>.</li>
-          <li>Encryption cannot protect data while it is decrypted and open, or on a computer that is already compromised. <a href="#/help">Learn more</a>.</li>
+          <li>Encryption cannot protect data while it is decrypted and open, or on a computer that is already compromised. <a href="#/about">Learn more</a>.</li>
         </ul></section>
     </div>
 
@@ -61,14 +54,14 @@ export function render(root) {
       const row = (cls, t, sub) => `<li><span class="dot ${cls}"></span><div class="sl-body"><div>${t}</div>${sub ? `<div class="sl-sub">${sub}</div>` : ""}</div></li>`;
       st.innerHTML = `<ul class="status-list">
         ${row(s.self_test?.passed ? "ok" : "danger", s.self_test?.passed ? "Cryptographic self-test passed" : "<strong>Self-test FAILED — do not use CIPHER</strong>",
-          "Known-answer tests of AES-GCM, PBKDF2 and HKDF run at every start.")}
+          "Known-answer tests of AES-GCM, Argon2id, PBKDF2 and HKDF run at every start.")}
         ${row("ok", "Engine running", `Uptime ${esc(fmtDuration(s.uptime_seconds))} · format v${esc(s.engine.format_version)} (reads v${esc(s.engine.readable_versions.join(", v"))})`)}
         ${row(ks.unlocked ? "ok" : ks.exists ? "warn" : "", ks.exists ? (ks.unlocked ? `Key store unlocked (${esc(ks.key_count)} keys)` : "Key store locked") : "No key store yet",
           ks.exists ? "" : "Optional — only needed for key-based encryption.")}
         ${row(s.active_jobs ? "warn" : "ok", s.active_jobs ? `${esc(s.active_jobs)} file operation(s) running` : "No file operations running")}
-        ${row(s.output_dir ? "ok" : "danger", s.output_dir ? "Output folder available" : "Output folder unavailable", s.output_dir ? "" : "Choose another folder in Settings.")}
+        ${row(s.output_dir ? "ok" : "danger", s.output_dir ? "Output folder available" : "Output folder unavailable", s.output_dir ? "" : "Choose another folder in Application settings.")}
       </ul>`;
-      $("[data-iter]", root).textContent = Number(s.engine.iterations).toLocaleString();
+      $("[data-kdf]", root).textContent = s.engine.kdf_description;
       $("[data-session]", root).textContent = s.session_protected ? ", and only this browser session can use it" : " (session protection is switched off)";
       $("[data-version]", root).textContent = `CIPHER ${s.version} · local API /api/v1 · ${s.local_only ? "local only" : ""}`;
     } catch (e) { st.innerHTML = errorNotice(e); }
@@ -78,11 +71,10 @@ export function render(root) {
   async function loadActivity() {
     try {
       const { entries, enabled } = await get("/api/v1/activity");
-      if (!enabled && !entries.length) { act.innerHTML = `<div class="empty">The activity log is switched off (Settings).</div>`; return; }
+      if (!enabled && !entries.length) { act.innerHTML = `<div class="empty">The activity log is switched off (Application settings).</div>`; return; }
       if (!entries.length) { act.innerHTML = `<div class="empty">Nothing yet. Your recent operations will be listed here.</div>`; return; }
-      act.innerHTML = `<ul class="list">${entries.slice(0, 8).map((e) => `<li><span class="dot ${e.status === "ok" ? "ok" : "danger"}"></span>
-        <div class="li-body"><div class="li-title">${esc(OPS[e.op] || e.op)}${e.status === "ok" ? "" : ` — ${esc(e.status)}`}</div>
-        <div class="li-sub">${esc(ago(e.time))}${e.mode ? ` · ${esc(MODES[e.mode] || e.mode)}` : ""}${e.bytes != null ? ` · ${esc(fmtBytes(e.bytes))}` : ""}${e.duration_ms != null ? ` · ${esc(e.duration_ms)} ms` : ""}</div></div></li>`).join("")}</ul>`;
+      act.innerHTML = `<ul class="list">${entries.slice(0, 6).map((e) => entryHtml(e)).join("")}</ul>
+        <div class="btn-row"><a class="btn btn-ghost btn-sm" href="#/activity">View full history (${esc(entries.length)})</a></div>`;
     } catch (e) { act.innerHTML = errorNotice(e); }
   }
 
@@ -92,7 +84,7 @@ export function render(root) {
       const { jobs } = await get("/api/v1/jobs");
       if (!jobs.length) { jobsBox.innerHTML = `<div class="empty">No recent file operations.</div>`; return; }
       jobsBox.innerHTML = `<ul class="list">${jobs.slice(0, 8).map((j) => {
-        const label = { encrypt: "Encrypt", decrypt: "Decrypt", verify: "Verify" }[j.kind];
+        const label = { encrypt: "Encrypt", decrypt: "Decrypt", verify: "Verify", reencrypt: "Re-encrypt" }[j.kind];
         const stateTxt = j.cancellable ? `${j.state} · ${j.percent}%` : j.state;
         const cls = j.state === "succeeded" ? "ok" : j.cancellable ? "warn" : "danger";
         return `<li data-id="${esc(j.job_id)}"><span class="dot ${cls}"></span><div class="li-body"><div class="li-title">${esc(label)}${j.result?.filename ? `: ${esc(j.result.filename)}` : ""}</div>

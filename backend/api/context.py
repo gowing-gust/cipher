@@ -48,14 +48,14 @@ class AppContext:
         if cred.mode == "key":
             if not cred.key_id:
                 raise ce.InvalidSecretError("Select a key from the key store.")
-            return self.keystore.get(cred.key_id)
+            return self.keystore.get(cred.key_id, for_encryption=encrypting)
         if not cred.raw_key:
             raise ce.InvalidSecretError("Enter a raw 256-bit key.")
         return ce.KeySecret(ce.parse_raw_key(cred.raw_key))
 
-    def encryption_params(self) -> dict[str, int]:
+    def encryption_params(self) -> dict[str, Any]:
         s = self.settings.settings
-        return {"iterations": s.pbkdf2_iterations, "chunk_size": s.chunk_size_kib * 1024}
+        return {"password_kdf": s.kdf_params(), "chunk_size": s.chunk_size_kib * 1024}
 
     # ---- one-time download links for files in the output folder --------------
     def create_link(self, path: Path, name: str) -> str:

@@ -83,7 +83,7 @@ def create_app(data_dir: Path | str | None = None, frontend_dir: Path | str | No
 
     settings = SettingsStore(data_path)
     activity = ActivityLog(data_path, settings)
-    keystore = Keystore(data_path, iterations_fn=lambda: settings.settings.pbkdf2_iterations,
+    keystore = Keystore(data_path, kdf_fn=lambda: settings.settings.kdf_params(),
                         autolock_fn=lambda: settings.settings.keystore_autolock_minutes)
     with contextlib.suppress(Exception):
         remove_stale_parts(settings.output_dir())

@@ -7,14 +7,22 @@ Skipped automatically when Playwright or its Chromium build is not installed:
     pip install playwright && python -m playwright install chromium
 
 Set CIPHER_SCREENSHOTS=1 to save screenshots to documentation/screenshots/.
+
+Set CIPHER_E2E_EXECUTABLE=/path/to/CIPHER(.exe) to run the same tests against a packaged
+build instead of the source tree: the executable is started with --no-browser on a free port
+and a temporary --data-dir, and the session token is read from its console output.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import socket
+import subprocess  # noqa: S404
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -23,6 +31,7 @@ playwright_sync = pytest.importorskip("playwright.sync_api")
 import uvicorn  # noqa: E402
 
 from backend.api.app import create_app  # noqa: E402
+from backend.api.security import CLIENT_HEADER, SESSION_COOKIE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SHOTS = ROOT / "documentation" / "screenshots"
@@ -36,11 +45,46 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+EXECUTABLE = os.environ.get("CIPHER_E2E_EXECUTABLE")
+FAST_KDF = {"argon2_memory_mib": 19, "argon2_iterations": 1}  # fast but valid
+
+
+def _api(server, method, path, body=None):
+    req = urllib.request.Request(server["base"] + path.lstrip("/"), method=method,  # noqa: S310 - local test server
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Cookie": f"{SESSION_COOKIE}={server['token']}", CLIENT_HEADER.decode(): "1",
+                                          "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - fixed 127.0.0.1 URL
+        return json.loads(r.read())["data"]
+
+
+def set_settings(server, patch):
+    """Change settings through the real API (works for the source tree and a packaged build)."""
+    _api(server, "PUT", "/api/v1/settings", patch)
+
+
+def get_settings(server):
+    return _api(server, "GET", "/api/v1/settings")
+
+
+def _server_alive(server) -> bool:
+    try:
+        urllib.request.urlopen(server["base"], timeout=2).close()  # noqa: S310
+        return True
+    except urllib.error.HTTPError:
+        return True  # answered (e.g. 401 without the session cookie)
+    except (urllib.error.URLError, OSError):
+        return False
+
+
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     data = tmp_path_factory.mktemp("e2e") / "data"
+    if EXECUTABLE:
+        yield from _packaged_server(data)
+        return
     app = create_app(data, ROOT / "frontend", access_token=TOKEN)
-    app.state.ctx.settings.update({"pbkdf2_iterations": 210_000})
+    app.state.ctx.settings.update(FAST_KDF)
     port = _free_port()
     srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     app.state.ctx.server = srv
@@ -50,9 +94,41 @@ def server(tmp_path_factory):
         if srv.started:
             break
         time.sleep(0.05)
-    yield {"base": f"http://127.0.0.1:{port}/", "data": data, "ctx": app.state.ctx}
+    yield {"base": f"http://127.0.0.1:{port}/", "data": data, "token": TOKEN}
     srv.should_exit = True
     t.join(5)
+
+
+def _packaged_server(data):
+    port = _free_port()
+    proc = subprocess.Popen([EXECUTABLE, "--no-browser", "--port", str(port), "--data-dir", str(data)],  # noqa: S603
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    token, lines = None, []
+    deadline = time.time() + 90
+    while time.time() < deadline and token is None:
+        line = proc.stdout.readline()
+        if not line:
+            break
+        lines.append(line)
+        m = re.search(r"\?token=([A-Za-z0-9_-]+)", line)
+        token = m.group(1) if m else None
+    if token is None:
+        proc.kill()
+        pytest.fail("packaged CIPHER did not start:\n" + "".join(lines))
+    threading.Thread(target=proc.stdout.read, daemon=True).start()  # keep the pipe drained
+    srv = {"base": f"http://127.0.0.1:{port}/", "data": data, "token": token, "proc": proc}
+    for _ in range(100):
+        if _server_alive(srv):
+            break
+        time.sleep(0.1)
+    set_settings(srv, FAST_KDF)
+    yield srv
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
 
 
 @pytest.fixture(scope="module")
@@ -79,7 +155,7 @@ class Page:
         self.page.on("pageerror", lambda e: self.errors.append(f"pageerror: {e}"))
         self.page.on("console", lambda m: self.errors.append(f"console: {m.text}") if m.type == "error" else None)
         self.base = server["base"]
-        self.page.goto(self.base + f"?token={TOKEN}")
+        self.page.goto(self.base + f"?token={server['token']}")
         self.page.wait_for_selector("#sideStatus.ok")
 
     def go(self, route):
@@ -102,7 +178,7 @@ class Page:
 
 @pytest.fixture
 def ui(browser, server):
-    server["ctx"].settings.update({"onboarding_completed": True})
+    set_settings(server, {"onboarding_completed": True})
     p = Page(browser, server)
     yield p
     errors = p.real_errors()
@@ -125,7 +201,7 @@ def test_requires_session_token(browser, server):
 
 
 def test_onboarding_guided_first_encryption(browser, server):
-    server["ctx"].settings.update({"onboarding_completed": False})
+    set_settings(server, {"onboarding_completed": False})
     p = Page(browser, server)
     pg = p.page
     dlg = pg.get_by_role("dialog")
@@ -151,7 +227,7 @@ def test_onboarding_guided_first_encryption(browser, server):
     dlg.get_by_role("button", name="Next").click()
     dlg.get_by_role("button", name="Finish").click()
     dlg.wait_for(state="detached")
-    assert server["ctx"].settings.settings.onboarding_completed is True
+    assert get_settings(server)["onboarding_completed"] is True
     pg.reload()
     pg.wait_for_selector("#sideStatus.ok")
     assert pg.get_by_role("dialog").count() == 0
@@ -159,10 +235,15 @@ def test_onboarding_guided_first_encryption(browser, server):
     p.close()
 
 
+ALL_ROUTES = ("text-encrypt", "text-decrypt", "file-encrypt", "file-decrypt", "reencrypt", "keys",
+              "security-settings", "app-settings", "activity", "about", "help", "dashboard")
+
+
 @pytest.mark.parametrize("route,title", [
-    ("dashboard", "Dashboard"), ("text-encrypt", "Encrypt text"), ("text-decrypt", "Decrypt text"),
-    ("file-encrypt", "Encrypt file"), ("file-decrypt", "Decrypt file"), ("keys", "Key manager"),
-    ("settings", "Settings"), ("help", "Help & glossary"),
+    ("dashboard", "Home"), ("text-encrypt", "Encrypt text"), ("text-decrypt", "Decrypt text"),
+    ("file-encrypt", "Encrypt files"), ("file-decrypt", "Decrypt files"), ("reencrypt", "Re-encrypt a file"),
+    ("keys", "Key management"), ("security-settings", "Security settings"), ("app-settings", "Application settings"),
+    ("activity", "Activity history"), ("about", "About & documentation"), ("help", "Help & glossary"),
 ])
 def test_navigation(ui, route, title):
     ui.go("dashboard")
@@ -174,12 +255,12 @@ def test_navigation(ui, route, title):
 
 def test_app_works_under_real_csp(browser, server):
     """No bypass: every page renders and works with the production Content-Security-Policy."""
-    server["ctx"].settings.update({"onboarding_completed": True})
+    set_settings(server, {"onboarding_completed": True})
     p = Page(browser, server, bypass_csp=False)
     pg = p.page
     r = pg.request.get(server["base"])
     assert "script-src 'self'" in r.headers["content-security-policy"]
-    for route in ("text-encrypt", "text-decrypt", "file-encrypt", "file-decrypt", "keys", "settings", "help", "dashboard"):
+    for route in ALL_ROUTES:
         pg.locator(f'.nav a[data-route="{route}"]').click()
         expect = pg.locator(f'.nav a[data-route="{route}"][aria-current="page"]')
         expect.wait_for()
@@ -334,7 +415,7 @@ def test_file_round_trip_download(ui, tmp_path):
 def test_file_to_output_folder_never_overwrites(ui, server, tmp_path):
     src = tmp_path / "notes.txt"
     src.write_text("hello output folder")
-    out = Path(server["ctx"].settings.output_dir())
+    out = Path(get_settings(server)["effective_output_dir"])
     before = {p.name for p in out.iterdir()}
     _encrypt_file(ui, src, "folder")
     _encrypt_file(ui, src, "folder")
@@ -357,15 +438,7 @@ def test_invalid_file_rejected_before_decryption(ui, tmp_path):
 
 def test_key_manager_workflow(ui, tmp_path):
     pg = ui.page
-    ui.go("keys")
-    if pg.get_by_role("button", name="Create key store").count():
-        pg.fill("#ks-pw", PW)
-        pg.fill("#ks-pw2", PW)
-        pg.get_by_role("button", name="Create key store").click()
-    else:  # created by an earlier test run in this module
-        pg.fill("#ks-un", PW)
-        pg.get_by_role("button", name="Unlock").click()
-    pg.get_by_role("button", name="Generate key").wait_for()
+    _open_keystore(ui)  # waits for the asynchronously rendered key store state
     pg.get_by_role("button", name="Generate key").click()
     dlg = pg.get_by_role("dialog")
     dlg.locator("#kf-label").fill("Tax documents")
@@ -413,24 +486,269 @@ def test_key_manager_workflow(ui, tmp_path):
     assert pg.locator("[data-keys-card]").is_hidden()
 
 
-def test_settings_apply_and_persist(ui, server):
+def test_app_settings_apply_and_persist(ui, server):
     pg = ui.page
-    ui.go("settings")
-    pg.select_option("#s-accent", "violet")
+    ui.go("app-settings")
+    pg.select_option("#as-accent", "violet")
     pg.wait_for_function("document.documentElement.dataset.accent === 'violet'")
-    pg.locator("#s-font").fill("120")
-    pg.locator("#s-font").dispatch_event("change")
+    pg.locator("#as-font").fill("120")
+    pg.locator("#as-font").dispatch_event("change")
     pg.wait_for_function("getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim() === '1.2'")
-    pg.fill("#s-iter", "5")
-    pg.locator("#s-iter").blur()
+    pg.fill("#as-alim", "5")
+    pg.locator("#as-alim").blur()
     pg.get_by_text("Not saved").wait_for()
-    assert pg.locator("#s-iter").input_value() == "210000"
-    pg.get_by_text("cryptography").first.wait_for()
-    ui.shot("10_settings")
+    assert pg.locator("#as-alim").input_value() == str(get_settings(server)["activity_log_limit"])
+    ui.shot("10_app_settings")
     pg.reload()
     pg.wait_for_selector("#sideStatus.ok")
     assert pg.evaluate("document.documentElement.dataset.accent") == "violet"
-    server["ctx"].settings.update({"accent": "blue", "font_scale": 100})
+    set_settings(server, {"accent": "blue", "font_scale": 100})
+
+
+def test_old_settings_route_redirects(ui):
+    pg = ui.page
+    pg.goto(ui.base + "#/settings")
+    pg.wait_for_function("location.hash === '#/app-settings'")
+    pg.wait_for_function("document.querySelector('#pageTitle').textContent === 'Application settings'")
+
+
+def test_security_settings_kdf(ui, server):
+    pg = ui.page
+    ui.go("security-settings")
+    pg.get_by_text("Argon2id, 19 MiB memory, 1 pass, 4 lanes").first.wait_for()  # engine status, not a hard-coded label
+    assert pg.locator("#ss-iter").is_hidden() and pg.locator("#ss-mem").is_visible()
+    ui.shot("12_security_settings")
+    pg.fill("#ss-mem", "5")
+    pg.locator("#ss-mem").blur()
+    pg.get_by_text("Not saved").wait_for()
+    assert pg.locator("#ss-mem").input_value() == "19"
+    # Switching to PBKDF2 asks for confirmation; cancelling keeps Argon2id.
+    pg.select_option("#ss-kdf", "pbkdf2")
+    pg.get_by_role("dialog").get_by_role("button", name="Cancel").click()
+    pg.wait_for_function("document.querySelector('#ss-kdf').value === 'argon2id'")
+    assert get_settings(server)["password_kdf"] == "argon2id"
+    pg.select_option("#ss-kdf", "pbkdf2")
+    pg.get_by_role("dialog").get_by_role("button", name="Use PBKDF2").click()
+    pg.locator("#ss-iter").wait_for(state="visible")
+    assert get_settings(server)["password_kdf"] == "pbkdf2"
+    pg.get_by_text("PBKDF2-HMAC-SHA256").first.wait_for()
+    pg.select_option("#ss-kdf", "argon2id")
+    pg.locator("#ss-mem").wait_for(state="visible")
+    assert get_settings(server)["password_kdf"] == "argon2id"
+
+
+def _bg(pg):
+    return pg.evaluate("getComputedStyle(document.body).backgroundColor")
+
+
+def test_theme_switch_light_dark_system(ui, server):
+    pg = ui.page
+    ui.go("app-settings")
+    dark_bg = _bg(pg)
+    pg.select_option("#as-theme", "light")
+    pg.wait_for_function("document.documentElement.dataset.theme === 'light'")
+    assert _bg(pg) != dark_bg
+    assert pg.evaluate("document.querySelector('meta[name=color-scheme]').content") == "light"
+    for route, name in (("dashboard", "13_light_home"), ("file-encrypt", "14_light_file_encrypt"),
+                        ("keys", "15_light_keys"), ("about", "16_light_docs")):
+        ui.go(route)
+        pg.locator("#main .card, #main .hero").first.wait_for()
+        ui.shot(name)
+    pg.reload()
+    pg.wait_for_selector("#sideStatus.ok")
+    assert pg.evaluate("document.documentElement.dataset.theme") == "light"  # persisted by the engine
+    set_settings(server, {"theme": "system"})
+    pg.emulate_media(color_scheme="dark")
+    pg.reload()
+    pg.wait_for_selector("#sideStatus.ok")
+    assert pg.evaluate("document.documentElement.dataset.theme") == "dark"
+    pg.emulate_media(color_scheme="light")  # follows the system live, without a reload
+    pg.wait_for_function("document.documentElement.dataset.theme === 'light'")
+    set_settings(server, {"theme": "dark"})
+
+
+def _open_keystore(ui):
+    pg = ui.page
+    ui.go("keys")
+    pg.locator("#ks-pw, #ks-un, [data-gen]").first.wait_for()
+    if pg.get_by_role("button", name="Create key store").count():
+        pg.fill("#ks-pw", PW)
+        pg.fill("#ks-pw2", PW)
+        pg.get_by_role("button", name="Create key store").click()
+    elif pg.locator("#ks-un").count():
+        pg.fill("#ks-un", PW)
+        pg.get_by_role("button", name="Unlock").click()
+    pg.get_by_role("button", name="Generate key").wait_for()
+
+
+def _generate(ui, label):
+    pg = ui.page
+    pg.get_by_role("button", name="Generate key").click()
+    dlg = pg.get_by_role("dialog")
+    dlg.locator("#kf-label").fill(label)
+    dlg.get_by_role("button", name="Generate").click()
+    item = pg.locator(".key-item", has_text=label)
+    item.wait_for()
+    return item.get_attribute("data-id")
+
+
+def test_rotate_reencrypt_backup_restore(ui, server, tmp_path):
+    pg = ui.page
+    _open_keystore(ui)
+    old = _generate(ui, "Rotation demo")
+
+    # Encrypt a file with the key that will be rotated.
+    src = tmp_path / "contract.pdf"
+    data = os.urandom(700_000)
+    src.write_bytes(data)
+    ui.go("file-encrypt")
+    pg.set_input_files("[data-input]", str(src))
+    pg.get_by_text("File ready").wait_for()
+    pg.locator("#main [data-cred] [role=tab][data-value=key]").click()
+    pg.locator("#main [data-cred] select").select_option(old)
+    pg.locator('input[name="fj-dest"][value="download"]').check()
+    pg.get_by_role("button", name="Encrypt file").click()
+    pg.get_by_text("File encrypted").first.wait_for(timeout=60000)
+    with pg.expect_download() as dl:
+        pg.get_by_role("button", name=re.compile("^Download ")).click()
+    enc_old = tmp_path / "old.cipher"
+    dl.value.save_as(enc_old)
+
+    # Rotate: the old key is retired, a new active key replaces it.
+    ui.go("keys")
+    pg.get_by_role("button", name="Rotate Rotation demo").click()
+    pg.get_by_role("dialog").get_by_role("button", name="Rotate key").click()
+    retired = pg.locator(f'.key-item.retired[data-id="{old}"]')
+    retired.wait_for()
+    assert retired.get_by_text("Retired · decrypt only").count() == 1
+    assert retired.get_by_role("button", name=re.compile("^Rotate")).count() == 0
+    new_item = pg.locator(".key-item:not(.retired)", has_text=f"replaces {old}")
+    new_item.wait_for()
+    new = new_item.get_attribute("data-id")
+    assert new != old
+    ui.shot("17_key_rotation")
+
+    # A retired key is not offered for new encryption.
+    ui.go("text-encrypt")
+    pg.locator("#main [role=tab][data-value=key]").click()
+    pg.locator(f'#main [data-cred] select option[value="{new}"]').wait_for(state="attached")
+    opts = pg.locator("#main [data-cred] select option").evaluate_all("o => o.map(x => x.value)")
+    assert old not in opts and new in opts
+    pg.get_by_text("retired key(s) are hidden").wait_for()
+
+    # Re-encrypt the old file from the retired key to the new key.
+    ui.go("reencrypt")
+    pg.set_input_files("[data-input]", str(enc_old))
+    pg.get_by_text("File ready").wait_for()
+    pg.locator("#main [data-cred] [role=tab][data-value=key]").click()
+    pg.locator("#main [data-cred] select").select_option(old)
+    pg.locator("#main [data-cred-new] [role=tab][data-value=key]").click()
+    pg.locator("#main [data-cred-new] select").select_option(new)
+    pg.locator('input[name="fj-dest"][value="download"]').check()
+    pg.get_by_role("button", name="Re-encrypt file").click()
+    pg.get_by_text("File re-encrypted and verified").first.wait_for(timeout=60000)
+    ui.shot("18_reencrypt")
+    with pg.expect_download() as dl:
+        pg.get_by_role("button", name=re.compile("^Download ")).click()
+    enc_new = tmp_path / "new.cipher"
+    dl.value.save_as(enc_new)
+    assert enc_new.read_bytes() != enc_old.read_bytes()
+
+    # The new copy opens with the new key and returns the original bytes and name.
+    ui.go("file-decrypt")
+    pg.set_input_files("[data-input]", str(enc_new))
+    pg.get_by_text("Valid CIPHER format v2").wait_for()
+    pg.locator("#main [data-cred] [role=tab][data-value=key]").click()
+    pg.locator("#main [data-cred] select").select_option(new)
+    pg.get_by_role("button", name="Decrypt file").click()
+    pg.get_by_text("File decrypted and verified").wait_for(timeout=60000)
+    with pg.expect_download() as dl:
+        pg.get_by_role("button", name=re.compile("^Download ")).click()
+    out = tmp_path / "roundtrip.pdf"
+    dl.value.save_as(out)
+    assert dl.value.suggested_filename == "contract.pdf" and out.read_bytes() == data
+
+    # Back up all keys, delete one, restore it from the full backup.
+    ui.go("keys")
+    pg.get_by_role("button", name="Back up all keys").click()
+    dlg = pg.get_by_role("dialog")
+    dlg.locator("#ba-pw").fill("full backup pass 1")
+    dlg.locator("#ba-pw2").fill("full backup pass 1")
+    with pg.expect_download() as dl:
+        dlg.get_by_role("button", name="Download backup").click()
+    assert dl.value.suggested_filename == "cipher-keystore-backup.cipherkey"
+    backup = tmp_path / dl.value.suggested_filename
+    dl.value.save_as(backup)
+    assert bytes.fromhex(new) not in backup.read_bytes()
+    pg.locator(f'.key-item[data-id="{new}"]').get_by_role("button", name=re.compile("^Delete")).click()
+    pg.get_by_role("dialog").get_by_role("button", name="Delete key permanently").click()
+    pg.locator(f'.key-item[data-id="{new}"]').wait_for(state="detached")
+
+    pg.get_by_role("button", name="Restore backup").click()
+    dlg = pg.get_by_role("dialog")
+    dlg.locator("#kb-file").set_input_files(str(backup))
+    dlg.locator("#kb-pw").fill("wrong backup pass")
+    dlg.get_by_role("button", name="Restore").click()
+    pg.get_by_text("Wrong backup password or damaged file").wait_for()
+    dlg.locator("#kb-pw").fill("full backup pass 1")
+    dlg.get_by_role("button", name="Restore").click()
+    pg.get_by_text("Restored 1 key(s)").wait_for()
+    pg.locator(f'.key-item[data-id="{new}"]').wait_for()
+
+
+def test_activity_page(ui):
+    pg = ui.page
+    ui.go("text-encrypt")
+    pg.fill("#te-input", "activity entry")
+    cred(pg, "#main", "pw").fill(PW)
+    cred(pg, "#main", "pw2").fill(PW)
+    pg.click("#te-go")
+    pg.get_by_text("Text encrypted", exact=True).first.wait_for()
+    ui.go("activity")
+    pg.locator("[data-list] li").first.wait_for()
+    assert "activity entry" not in pg.locator("[data-list]").inner_text()  # never content
+    pg.select_option("#a-filter", "failed")
+    pg.select_option("#a-filter", "text")
+    pg.locator("[data-list] li").first.wait_for()
+    ui.shot("19_activity")
+    pg.get_by_role("button", name="Clear history").click()
+    pg.get_by_role("dialog").get_by_role("button", name="Clear history").click()
+    pg.get_by_text("No activity yet.").wait_for()
+
+
+def test_about_and_documentation(ui):
+    pg = ui.page
+    ui.go("about")
+    pg.get_by_text("has not been independently audited").first.wait_for()
+    pg.locator(".doc-list a", has_text="User guide").wait_for()
+    pg.locator(".doc .md h2").first.wait_for()
+    pg.locator(".doc-list a", has_text="Cryptographic design").click()
+    pg.locator(".doc .md", has_text="Argon2id").wait_for()
+    assert pg.locator(".doc-list a[aria-current=page]").inner_text() == "Cryptographic design"
+    pg.locator(".doc-list a", has_text="Threat model").click()
+    pg.locator(".doc .md", has_text="Assets").wait_for()
+    # Rendered documentation contains no scripts or inline event handlers.
+    assert pg.locator(".doc script, .doc [onerror], .doc [onclick], .doc iframe").count() == 0
+    ui.shot("20_docs")
+    pg.goto(ui.base + "#/about?doc=limitations")
+    pg.locator(".doc-list a[aria-current=page]", has_text="Limitations").wait_for()
+
+
+def test_interface_makes_no_external_requests(browser, server):
+    """Every request made while using all pages goes to the local CIPHER server."""
+    set_settings(server, {"onboarding_completed": True})
+    p = Page(browser, server, bypass_csp=False)
+    seen: list[str] = []
+    p.page.on("request", lambda r: seen.append(r.url))
+    for route in ALL_ROUTES:
+        p.go(route)
+        p.page.locator("#main .card, #main .hero").first.wait_for()
+    p.go("about")
+    p.page.locator(".doc .md h2").first.wait_for()
+    external = [u for u in seen if not u.startswith(server["base"]) and not u.startswith(("data:", "blob:"))]
+    assert seen and external == [], external
+    assert p.real_errors() == []
+    p.close()
 
 
 def test_help_page(ui):
@@ -467,10 +785,11 @@ def test_modal_focus_trap_and_escape(ui):
 
 @pytest.mark.parametrize("width", [375, 768])
 def test_mobile_layout(browser, server, width):
-    server["ctx"].settings.update({"onboarding_completed": True})
+    set_settings(server, {"onboarding_completed": True})
     p = Page(browser, server, viewport=(width, 800))
     pg = p.page
-    for route in ("dashboard", "text-encrypt", "file-encrypt", "keys", "settings"):
+    for route in ("dashboard", "text-encrypt", "file-encrypt", "reencrypt", "keys", "security-settings",
+                  "app-settings", "activity", "about"):
         p.go(route)
         overflow = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert overflow <= 1, (route, overflow)
@@ -488,15 +807,17 @@ def test_mobile_layout(browser, server, width):
 
 def test_quit_stops_server(browser, server):
     """Last test: the Quit button shuts the real server down."""
-    server["ctx"].settings.update({"onboarding_completed": True})
+    set_settings(server, {"onboarding_completed": True})
     p = Page(browser, server)
     pg = p.page
     pg.get_by_role("button", name="Quit CIPHER").click()
     pg.get_by_role("dialog").get_by_role("button", name="Quit").click()
     pg.get_by_text("CIPHER has stopped").wait_for()
     for _ in range(100):
-        if not server["ctx"].server.started or server["ctx"].server.should_exit:
+        if not _server_alive(server):
             break
-        time.sleep(0.05)
-    assert server["ctx"].server.should_exit is True
+        time.sleep(0.1)
+    assert not _server_alive(server)
+    if "proc" in server:
+        assert server["proc"].wait(15) == 0
     p.close()

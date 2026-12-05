@@ -24,7 +24,7 @@ p:last-child { margin-bottom: 0; }
 ul, ol { margin: .3em 0 .8em; padding-left: 1.3em; }
 li { margin: .2em 0; }
 hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
-strong { color: #fff; font-weight: 650; }
+strong { color: var(--strong); font-weight: 650; }
 :focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-xs); }
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .muted { color: var(--muted); }

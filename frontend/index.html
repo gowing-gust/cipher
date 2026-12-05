@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <title>CIPHER — Local Encryption</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/tokens.css">
@@ -62,16 +62,21 @@
     </div>
     <nav class="nav" aria-label="Main">
       <div class="nav-label">Overview</div>
-      <a href="#/dashboard" data-route="dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg>Dashboard</a>
+      <a href="#/dashboard" data-route="dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg>Home</a>
       <div class="nav-label">Text</div>
       <a href="#/text-encrypt" data-route="text-encrypt"><svg aria-hidden="true"><use href="#i-lock"/></svg>Encrypt text</a>
       <a href="#/text-decrypt" data-route="text-decrypt"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Decrypt text</a>
       <div class="nav-label">Files</div>
-      <a href="#/file-encrypt" data-route="file-encrypt"><svg aria-hidden="true"><use href="#i-file-lock"/></svg>Encrypt file</a>
-      <a href="#/file-decrypt" data-route="file-decrypt"><svg aria-hidden="true"><use href="#i-file-open"/></svg>Decrypt file</a>
+      <a href="#/file-encrypt" data-route="file-encrypt"><svg aria-hidden="true"><use href="#i-file-lock"/></svg>Encrypt files</a>
+      <a href="#/file-decrypt" data-route="file-decrypt"><svg aria-hidden="true"><use href="#i-file-open"/></svg>Decrypt files</a>
+      <a href="#/reencrypt" data-route="reencrypt"><svg aria-hidden="true"><use href="#i-refresh"/></svg>Re-encrypt a file</a>
       <div class="nav-label">Manage</div>
-      <a href="#/keys" data-route="keys"><svg aria-hidden="true"><use href="#i-key"/></svg>Key manager</a>
-      <a href="#/settings" data-route="settings"><svg aria-hidden="true"><use href="#i-gear"/></svg>Settings</a>
+      <a href="#/keys" data-route="keys"><svg aria-hidden="true"><use href="#i-key"/></svg>Key management</a>
+      <a href="#/security-settings" data-route="security-settings"><svg aria-hidden="true"><use href="#i-shield"/></svg>Security settings</a>
+      <a href="#/app-settings" data-route="app-settings"><svg aria-hidden="true"><use href="#i-gear"/></svg>Application settings</a>
+      <a href="#/activity" data-route="activity"><svg aria-hidden="true"><use href="#i-clock"/></svg>Activity history</a>
+      <div class="nav-label">Help</div>
+      <a href="#/about" data-route="about"><svg aria-hidden="true"><use href="#i-info"/></svg>About &amp; documentation</a>
       <a href="#/help" data-route="help"><svg aria-hidden="true"><use href="#i-help"/></svg>Help &amp; glossary</a>
     </nav>
     <div class="sidebar-foot">
@@ -84,7 +89,7 @@
   <div class="main">
     <header class="topbar">
       <button class="icon-btn nav-open" id="navOpen" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
-      <h1 class="topbar-title" id="pageTitle">Dashboard</h1>
+      <h1 class="topbar-title" id="pageTitle">Home</h1>
       <div class="topbar-right">
         <span class="chip" id="keystoreChip" hidden></span>
         <button class="btn btn-ghost btn-sm" id="tourBtn" type="button"><svg aria-hidden="true"><use href="#i-spark"/></svg><span class="hide-sm">Guided tour</span></button>
@@ -93,8 +98,8 @@
     <div class="banner banner-danger" id="offlineBanner" role="alert" hidden>
       <svg aria-hidden="true"><use href="#i-alert"/></svg>
       <div><strong>The CIPHER engine is not responding.</strong> It may have been closed or stopped unexpectedly.
-        Nothing can be encrypted or decrypted until it is running again. Start it with <code>start.sh</code> / <code>start.bat</code>
-        (or <code>python3 run.py</code>) and reload this page.</div>
+        Nothing can be encrypted or decrypted until it is running again. Start CIPHER again (from its application icon, or with <code>start.sh</code> / <code>start.bat</code>
+        when running from source) and reload this page.</div>
     </div>
     <main id="main" class="content" tabindex="-1"></main>
   </div>

@@ -32,7 +32,7 @@ const STEPS = [
     icon: "alert", title: "A lost password means lost data", gate: true,
     body: `${notice("warn", "Nobody can recover a forgotten password or a lost key", "Not CIPHER, not its developers, not anyone else. That is what makes the encryption trustworthy.")}
       <ul><li>Store important passwords in a password manager or another safe place.</li>
-      <li>Back up your keys (Key manager → Back up) and keep the backups away from this computer.</li>
+      <li>Back up your keys (Key management → Back up all keys) and keep the backups away from this computer.</li>
       <li>Keep your original files until you have checked that the encrypted copy decrypts.</li></ul>
       <label class="check"><input type="checkbox" data-ack> <span>I understand that if I lose my password or key, my encrypted data cannot be recovered.</span></label>`,
   },
@@ -41,7 +41,7 @@ const STEPS = [
     icon: "file-lock", title: "Files and key backups",
     body: `<p><strong>Files:</strong> open <em>Encrypt file</em>, drop any file, choose a password or key and select <em>Encrypt file</em>.
       The original is never changed. To open it again, use <em>Decrypt file</em>.</p>
-      <p><strong>Keys:</strong> in the <em>Key manager</em>, create a key store, generate keys and select <em>Back up</em> for each one.</p>
+      <p><strong>Keys:</strong> in <em>Key management</em>, create a key store, generate keys and select <em>Back up all keys</em>.</p>
       <p>Help bubbles marked <span class="tip" aria-hidden="true">?</span> explain terms wherever you see them, and <em>Help &amp; glossary</em> answers common questions.</p>`,
   },
 ];
@@ -90,7 +90,7 @@ export function startOnboarding({ firstRun = false } = {}) {
     if (s.guided) wireGuided();
     if (last) {
       box.insertAdjacentHTML("beforeend", `<div class="btn-row"><button class="btn btn-sm" type="button" data-go="file-encrypt">${icon("file-lock")}Encrypt a file now</button>
-        <button class="btn btn-sm btn-ghost" type="button" data-go="keys">${icon("key")}Open the Key manager</button></div>`);
+        <button class="btn btn-sm btn-ghost" type="button" data-go="keys">${icon("key")}Open Key management</button></div>`);
       box.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => finish(b.dataset.go)));
     }
     $("h2", box).focus();

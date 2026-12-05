@@ -1,4 +1,4 @@
-// Shared workflow for the file encryption and decryption pages:
+// Shared workflow for the file encryption, decryption and re-encryption pages:
 // choose a file -> stream it to the backend (progress, cancellable) -> validate ->
 // start a background job (progress, cancellable) -> show the verified result.
 // The browser never reads file contents itself, and results are downloaded through
@@ -13,6 +13,7 @@ const POLL_MS = 400;
 
 export function createFileJob(root, { kind }) {
   const enc = kind === "encrypt";
+  const re = kind === "reencrypt"; // decrypt with the current credential, encrypt with a new one, verify the new copy
   const s = state.settings || {};
   root.innerHTML = `
   <div class="grid grid-main">
@@ -22,7 +23,7 @@ export function createFileJob(root, { kind }) {
           <div class="card-sub">${enc ? "Any type of file, of any size your disk can hold. The original is never modified." :
             "A file encrypted by CIPHER (usually ending in .cipher)."}</div></div></div>
         <label class="dropzone" data-drop tabindex="0">
-          <input type="file" data-input aria-label="Choose a file to ${enc ? "encrypt" : "decrypt"}">
+          <input type="file" data-input aria-label="Choose a file to ${enc ? "encrypt" : re ? "re-encrypt" : "decrypt"}">
           <span class="dz-icon">${icon("upload")}</span>
           <strong>Drag a file here, or click to browse</strong>
           <span class="hint">The file is copied into CIPHER's private temporary folder on this computer. Nothing is sent over the internet.</span>
@@ -31,20 +32,23 @@ export function createFileJob(root, { kind }) {
       </section>
 
       <section class="card" aria-labelledby="fj-h2" data-step2>
-        <div class="card-head"><div><h2 id="fj-h2">${icon("lock")}2. ${enc ? "Protect it" : "Unlock it"}</h2>
+        <div class="card-head"><div><h2 id="fj-h2">${icon("lock")}2. ${enc ? "Protect it" : re ? "Current password or key" : "Unlock it"}</h2>
           <div class="card-sub">${enc ? "Choose a password or a key. You will need exactly the same one to decrypt." :
             "Use the same password or key that was used to encrypt the file."}</div></div></div>
         <div data-cred></div>
+        ${re ? `<hr><div class="card-head"><div><h2 id="fj-h2b">${icon("refresh")}3. New password or key</h2>
+          <div class="card-sub">The new copy will only open with this. For key rotation, choose the replacement key.</div></div></div>
+          <div data-cred-new></div>` : ""}
         <hr>
         <fieldset class="field" data-dest-field>
-          <legend class="label">Where should the result go? ${tip("Download: your browser saves it to its Downloads folder. Output folder: CIPHER writes it straight into its output folder on disk (see Settings).")}</legend>
+          <legend class="label">Where should the result go? ${tip("Download: your browser saves it to its Downloads folder. Output folder: CIPHER writes it straight into its output folder on disk (see Application settings).")}</legend>
           <label class="check"><input type="radio" name="fj-dest" value="download"> <span><strong>Download through the browser</strong><br><span class="hint">You choose where to save it, as with any download.</span></span></label>
           <label class="check"><input type="radio" name="fj-dest" value="folder"> <span><strong>Save to the CIPHER output folder</strong><br><span class="hint break" data-outdir></span></span></label>
         </fieldset>
         ${enc ? `<label class="check"><input type="checkbox" data-hide> <span>Hide the file name ${tip("The original name is always stored encrypted inside the file and restored on decryption. This option also gives the encrypted file a random name, so the name is not visible on disk.")}<br><span class="hint">The encrypted file gets a random name; the real name is restored when decrypting.</span></span></label>` : ""}
         <div class="btn-row" data-actions>
-          <button class="btn btn-primary" type="button" data-start disabled>${icon(enc ? "lock" : "unlock")}${enc ? "Encrypt file" : "Decrypt file"}</button>
-          ${enc ? "" : `<button class="btn btn-ghost" type="button" data-verify disabled>${icon("shield")}Verify only</button>`}
+          <button class="btn btn-primary" type="button" data-start disabled>${icon(enc ? "lock" : re ? "refresh" : "unlock")}${enc ? "Encrypt file" : re ? "Re-encrypt file" : "Decrypt file"}</button>
+          ${enc || re ? "" : `<button class="btn btn-ghost" type="button" data-verify disabled>${icon("shield")}Verify only</button>`}
           <button class="btn btn-ghost" type="button" data-reset>${icon("x")}Start over</button>
         </div>
         <div class="hint" data-why></div>
@@ -58,7 +62,11 @@ export function createFileJob(root, { kind }) {
       <section class="card flat" aria-labelledby="fj-h4">
         <div class="card-head"><h2 id="fj-h4">${icon("shield")}How your file is protected</h2></div>
         <ul class="small muted">
-          ${enc ? `<li>Encrypted with AES-256-GCM in chunks; every chunk is authenticated.</li>
+          ${re ? `<li>The file is first decrypted and fully verified in CIPHER's private temporary folder.</li>
+          <li>It is then encrypted with the new password or key, and the new copy is verified with the new credential before it is offered.</li>
+          <li>Your original encrypted file is not changed or deleted. Delete it yourself once the new copy is safely stored.</li>
+          <li>If any step fails, nothing is kept: no partial or decrypted data remains.</li>` :
+          enc ? `<li>Encrypted with AES-256-GCM in chunks; every chunk is authenticated.</li>
           <li>Your original file is left untouched. Delete it yourself only after checking the encrypted copy decrypts.</li>
           <li>The result is written to a temporary file and only appears when complete; an existing file is never overwritten.</li>` :
           `<li>Every chunk is verified before it counts. If anything was modified, decryption fails and no output is kept.</li>
@@ -77,7 +85,7 @@ export function createFileJob(root, { kind }) {
   const verifyBtn = $("[data-verify]", root);
   const why = $("[data-why]", root);
   const outdir = $("[data-outdir]", root);
-  outdir.textContent = s.effective_output_dir ? `Folder: ${s.effective_output_dir}` : "The output folder is not available. Check Settings.";
+  outdir.textContent = s.effective_output_dir ? `Folder: ${s.effective_output_dir}` : "The output folder is not available. Check Application settings.";
   const destDefault = s.default_destination || "download";
   root.querySelectorAll('input[name="fj-dest"]').forEach((r) => { r.checked = r.value === destDefault; });
   const hideBox = $("[data-hide]", root);
@@ -89,11 +97,12 @@ export function createFileJob(root, { kind }) {
   let pollTimer = null;
   let disposed = false;
 
-  const cred = createCredential($("[data-cred]", root), { purpose: kind, onChange: () => updateButtons() });
+  const cred = createCredential($("[data-cred]", root), { purpose: enc ? "encrypt" : "decrypt", onChange: () => updateButtons() });
+  const credNew = re ? createCredential($("[data-cred-new]", root), { purpose: "encrypt", onChange: () => updateButtons() }) : null;
 
   setLeaveGuard(() => {
     if (!uploading && !(job && job.cancellable)) return true;
-    return window.confirm("A file operation is still running. Leave this page? (It keeps running in the background; you can find it on the Dashboard.)");
+    return window.confirm("A file operation is still running. Leave this page? (It keeps running in the background; you can find it on the Home page.)");
   });
 
   function updateButtons() {
@@ -148,7 +157,7 @@ export function createFileJob(root, { kind }) {
     updateButtons();
     try {
       upload = await up.promise;
-      statusBox.innerHTML = notice("info", "File ready", `${esc(upload.name)} · ${esc(fmtBytes(upload.bytes))}. ${enc ? "Choose a password or key, then select Encrypt file." : "Enter the password or key, then select Decrypt file."}`);
+      statusBox.innerHTML = notice("info", "File ready", `${esc(upload.name)} · ${esc(fmtBytes(upload.bytes))}. ${enc ? "Choose a password or key, then select Encrypt file." : re ? "Enter the current and the new password or key, then select Re-encrypt file." : "Enter the password or key, then select Decrypt file."}`);
       showFormat();
     } catch (e) {
       upload = null;
@@ -184,12 +193,16 @@ export function createFileJob(root, { kind }) {
   }
 
   async function start(which) {
-    let credential;
+    let credential, newCredential;
     try { credential = cred.value(); } catch (e) { toast("warn", "Check the form", e.message); cred.focus(); return; }
+    if (re) {
+      try { newCredential = credNew.value(); } catch (e) { toast("warn", "Check the new password or key", e.message); credNew.focus(); return; }
+    }
     const destination = root.querySelector('input[name="fj-dest"]:checked')?.value || "download";
     const body = { upload_id: upload.upload_id, credential };
     if (which !== "verify") body.destination = destination;
     if (which === "encrypt") body.hide_filename = !!hideBox?.checked;
+    if (which === "reencrypt") body.new_credential = newCredential;
     try {
       job = await post(`/api/v1/${which}/file`, body);
     } catch (e) {
@@ -215,7 +228,8 @@ export function createFileJob(root, { kind }) {
     }, POLL_MS);
   }
 
-  const VERB = { encrypt: "Encrypting", decrypt: "Decrypting and verifying", verify: "Verifying" };
+  const VERB = { encrypt: "Encrypting", decrypt: "Decrypting and verifying", verify: "Verifying",
+    reencrypt: "Re-encrypting (decrypt, encrypt, verify)" };
   function renderJob() {
     if (!job) return;
     if (job.cancellable) {
@@ -227,7 +241,7 @@ export function createFileJob(root, { kind }) {
     if (job.state === "succeeded") statusBox.innerHTML = successHtml();
     else if (job.state === "cancelled") statusBox.innerHTML = notice("warn", "Cancelled", "The operation was stopped. No output file was kept.");
     else statusBox.innerHTML = errorNotice(job.error || { code: "internal_error", message: "The operation failed." }) +
-      `<p class="hint">Nothing was written to disk${job.kind === "decrypt" ? " and no partially decrypted data is available" : ""}.</p>`;
+      `<p class="hint">Nothing was written to disk${job.kind !== "encrypt" ? " and no partially decrypted data is available" : ""}.</p>`;
     wireResult();
   }
 
@@ -237,8 +251,9 @@ export function createFileJob(root, { kind }) {
     if (job.kind === "verify") {
       return notice("ok", "The file is intact", `${esc(r.message)}${r.original_name ? `<br>Original name: <strong>${esc(r.original_name)}</strong>` : ""}<br><span class="hint">Checked ${esc(fmtBytes(job.bytes_total))} in ${esc(time)}. Nothing was written to disk.</span>`);
     }
-    const title = job.kind === "encrypt" ? "File encrypted" : "File decrypted and verified";
+    const title = job.kind === "encrypt" ? "File encrypted" : job.kind === "reencrypt" ? "File re-encrypted and verified" : "File decrypted and verified";
     const lines = [`<strong>${esc(r.filename)}</strong> · ${esc(fmtBytes(r.bytes))} · ${esc(time)}`];
+    if (job.kind === "reencrypt") lines.push(`The new copy was verified with the new ${r.new_key_id ? `key <span class="key-id">${esc(r.new_key_id)}</span>` : "password"}. Your original encrypted file was not changed.`);
     if (job.kind === "decrypt") lines.push("Every chunk was authenticated: the content is exactly what was encrypted.");
     if (r.filename_hidden) lines.push("The file name is hidden; the original name will be restored when decrypting.");
     if (r.saved) lines.push(`Saved in <span class="break">${esc(r.directory)}</span>`);
@@ -248,7 +263,7 @@ export function createFileJob(root, { kind }) {
         <button class="btn btn-ghost" type="button" data-discard>${icon("trash")}Discard temporary copy</button></div>
         <p class="hint">The result waits in CIPHER's private temporary folder until you discard it, or for ${esc(String(state.status?.limits?.result_ttl_minutes || 15))} minutes, then it is deleted automatically.</p>`;
     }
-    if (job.kind === "encrypt") actions += `<p class="hint">Keep your ${esc(job.mode === "password" ? "password" : "key")} safe: without it this file cannot be decrypted.</p>`;
+    if (job.kind === "encrypt" || job.kind === "reencrypt") actions += `<p class="hint">Keep your ${esc(job.mode.endsWith("password") ? "password" : "key")} safe: without it this file cannot be decrypted.</p>`;
     return notice("ok", title, lines.join("<br>")) + actions;
   }
 
@@ -270,7 +285,7 @@ export function createFileJob(root, { kind }) {
   function finished() {
     updateButtons();
     if (job.state === "succeeded") {
-      const what = job.kind === "verify" ? "Verification passed" : job.kind === "encrypt" ? "Encryption complete" : "Decryption complete";
+      const what = { verify: "Verification passed", encrypt: "Encryption complete", reencrypt: "Re-encryption complete" }[job.kind] || "Decryption complete";
       toast("ok", what, job.result?.filename || "");
     } else if (job.state === "failed") toast("danger", "The operation failed", job.error?.message || "");
   }
@@ -294,6 +309,7 @@ export function createFileJob(root, { kind }) {
     fileBox.innerHTML = "";
     statusBox.innerHTML = `<div class="empty">Choose a file to begin.</div>`;
     cred.clearSecrets();
+    credNew?.clearSecrets();
     cred.expect(null);
     updateButtons();
   }
@@ -316,7 +332,7 @@ export function createFileJob(root, { kind }) {
     disposed = true;
     clearTimeout(pollTimer);
     if (uploading) uploading.abort();
-    // An unfinished job keeps running in the background (visible on the Dashboard); an unused upload is discarded.
+    // An unfinished job keeps running in the background (visible on the Home page); an unused upload is discarded.
     if (!job) discardUpload();
   };
 }

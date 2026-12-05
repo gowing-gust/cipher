@@ -1,0 +1,3 @@
+# Build-only tools for the standalone packages (not needed to run CIPHER from source).
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10

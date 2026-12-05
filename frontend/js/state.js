@@ -32,8 +32,19 @@ export async function saveSettings(patch) {
   return state.settings;
 }
 
+const lightQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+let themeSetting = "dark";
+function applyTheme() {
+  const theme = themeSetting === "system" ? (lightQuery?.matches ? "light" : "dark") : themeSetting;
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
+}
+lightQuery?.addEventListener?.("change", () => { if (themeSetting === "system") applyTheme(); });
+
 export function applyAppearance(s) {
   const root = document.documentElement;
+  themeSetting = ["dark", "light", "system"].includes(s.theme) ? s.theme : "dark";
+  applyTheme();
   root.dataset.accent = s.accent;
   root.dataset.density = s.density;
   root.dataset.reduceMotion = String(!!s.reduce_motion);

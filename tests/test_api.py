@@ -42,7 +42,8 @@ def test_status(client):
     assert s["self_test"]["passed"] and s["local_only"]
     assert s["engine"]["algorithm"] == "AES-256-GCM" and s["engine"]["format_version"] == 2
     assert s["engine"]["readable_versions"] == [1, 2]
-    assert s["version"] == "2.0.0"
+    from backend import __version__
+    assert s["version"] == __version__ == "2.1.0"
 
 
 def test_about_lists_dependencies(client):
@@ -168,7 +169,7 @@ def test_weak_password_rejected_for_encryption(client):
 def test_text_inspect(client):
     tok = data_of(client.post("/api/v1/encrypt", json={"text": "s", "credential": cred()}))["token"]
     info = data_of(client.post("/api/v1/inspect", json={"token": tok}))
-    assert info["content"] == "text" and info["iterations"] == 210_000 and info["protection"] == "password"
+    assert info["content"] == "text" and info["kdf"] == "Argon2id" and info["memory_kib"] == 19 * 1024 and info["protection"] == "password"
 
 
 def test_garbage_token(client):

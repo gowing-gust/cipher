@@ -8,7 +8,8 @@ primitive itself. It composes these well-established, documented building
 blocks:
 
   * AES-256-GCM            authenticated encryption (confidentiality + integrity)
-  * PBKDF2-HMAC-SHA256     password-based key derivation (salted, iterated)
+  * Argon2id               memory-hard password-based key derivation (default, RFC 9106)
+  * PBKDF2-HMAC-SHA256     legacy/compatibility password-based key derivation
   * HKDF-SHA256            per-container sub-key derivation from raw 256-bit keys
   * HMAC-SHA256            non-secret key identifiers (fingerprints)
   * os.urandom             operating-system CSPRNG
@@ -39,6 +40,9 @@ Format versions:
     encoding, recorded as `"normalization": "NFC"` in the KDF block. An
     optional encrypted metadata record (the original filename) may precede the
     payload inside the encrypted stream (`"meta": true`).
+    Password containers use Argon2id (CIPHER 2.1+) or PBKDF2 (2.0, or when
+    explicitly selected); the KDF name and its cost parameters are recorded in
+    the authenticated header, so every file carries its own parameters.
   Version 1 containers can still be decrypted. New data is always written as
   version 2.
 """
@@ -58,9 +62,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, BinaryIO
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
@@ -78,13 +83,15 @@ MAX_HEADER_LEN = 4096
 ALG_AES256GCM = "AES-256-GCM"
 KDF_PBKDF2 = "PBKDF2-HMAC-SHA256"
 KDF_HKDF = "HKDF-SHA256"
+KDF_ARGON2ID = "Argon2id"
+PASSWORD_KDFS = (KDF_ARGON2ID, KDF_PBKDF2)
 NORMALIZATION_NFC = "NFC"
 
 # Extension point: a future AEAD (for example XChaCha20-Poly1305) is added by
 # registering its constructor here together with a new format version. Old
 # entries must never be removed, otherwise old files could not be decrypted.
 AEAD_REGISTRY: dict[str, Callable[[bytes], AESGCM]] = {ALG_AES256GCM: AESGCM}
-SUPPORTED_KDFS = (KDF_PBKDF2, KDF_HKDF)
+SUPPORTED_KDFS = (KDF_ARGON2ID, KDF_PBKDF2, KDF_HKDF)
 
 CONTENT_TEXT = "text"
 CONTENT_FILE = "file"
@@ -105,6 +112,17 @@ DEFAULT_ITERATIONS = 600_000      # OWASP 2023 recommendation for PBKDF2-HMAC-SH
 MIN_ITERATIONS = 100_000          # lowest value accepted when DECRYPTING
 MAX_ITERATIONS = 10_000_000       # upper bound against CPU-exhaustion files
 MIN_ENCRYPT_ITERATIONS = 210_000  # lowest value the settings page allows
+
+# Argon2id. Defaults follow RFC 9106 section 4 ("second recommended option":
+# 64 MiB, 3 passes, 4 lanes). Decoding bounds stop memory/CPU-exhaustion files.
+ARGON2_DEFAULT_MEMORY_KIB = 64 * 1024
+ARGON2_DEFAULT_ITERATIONS = 3
+ARGON2_DEFAULT_LANES = 4
+ARGON2_MIN_MEMORY_KIB = 8 * 1024        # accepted when decrypting
+ARGON2_MAX_MEMORY_KIB = 1024 * 1024     # 1 GiB
+ARGON2_MIN_ENCRYPT_MEMORY_KIB = 19 * 1024  # OWASP minimum; lowest value the settings allow
+ARGON2_MAX_ITERATIONS = 16
+ARGON2_MAX_LANES = 16
 
 DEFAULT_CHUNK_SIZE = 1024 * 1024   # 1 MiB
 MIN_CHUNK_SIZE = 1024              # 1 KiB
@@ -301,14 +319,16 @@ class Header:
     nonce_prefix: bytes
     chunk_size: int
     content: str
-    iterations: int | None = None  # PBKDF2 only
+    iterations: int | None = None  # PBKDF2 and Argon2id
     key_id: str | None = None      # HKDF (raw key) only
+    memory_kib: int | None = None  # Argon2id only
+    lanes: int | None = None       # Argon2id only
     meta: bool = False             # v2+: encrypted metadata record precedes the payload
     raw: bytes = field(default=b"", repr=False)
 
     @property
     def is_password(self) -> bool:
-        return self.kdf == KDF_PBKDF2
+        return self.kdf in PASSWORD_KDFS
 
     def to_dict(self) -> dict[str, Any]:
         kdf: dict[str, Any] = {"name": self.kdf, "salt": _b64e(self.salt)}
@@ -316,6 +336,9 @@ class Header:
             kdf["iterations"] = self.iterations
             if self.version >= 2:
                 kdf["normalization"] = NORMALIZATION_NFC
+        elif self.kdf == KDF_ARGON2ID:
+            kdf.update({"iterations": self.iterations, "memory_kib": self.memory_kib,
+                        "lanes": self.lanes, "normalization": NORMALIZATION_NFC})
         else:
             kdf["key_id"] = self.key_id
         d: dict[str, Any] = {
@@ -345,6 +368,8 @@ class Header:
             "kdf": self.kdf,
             "protection": "password" if self.is_password else "raw_key",
             "iterations": self.iterations,
+            "memory_kib": self.memory_kib,
+            "lanes": self.lanes,
             "key_id": self.key_id,
             "chunk_size": self.chunk_size,
             "content": self.content,
@@ -410,6 +435,21 @@ def _validate_header_dict(version: int, d: object) -> Header:
             raise FormatError("Invalid key identifier.")
         salt = _b64d(kdf["salt"], HKDF_SALT_LEN, "kdf.salt")
         return Header(version, alg, name, salt, nonce_prefix, cs, content, key_id=kid, meta=meta)
+    if name == KDF_ARGON2ID and version >= 2:
+        if set(kdf.keys()) != {"name", "salt", "iterations", "memory_kib", "lanes", "normalization"}:
+            raise FormatError("Invalid Argon2id parameters.")
+        if kdf["normalization"] != NORMALIZATION_NFC:
+            raise FormatError("Unsupported password normalization.")
+        it, mem, lanes = kdf["iterations"], kdf["memory_kib"], kdf["lanes"]
+        if not _is_int(it) or not (1 <= it <= ARGON2_MAX_ITERATIONS):
+            raise FormatError("Argon2id pass count is out of the accepted range.")
+        if not _is_int(lanes) or not (1 <= lanes <= ARGON2_MAX_LANES):
+            raise FormatError("Argon2id lane count is out of the accepted range.")
+        if not _is_int(mem) or not (max(ARGON2_MIN_MEMORY_KIB, 8 * lanes) <= mem <= ARGON2_MAX_MEMORY_KIB):
+            raise FormatError("Argon2id memory cost is out of the accepted range.")
+        salt = _b64d(kdf["salt"], SALT_LEN, "kdf.salt")
+        return Header(version, alg, name, salt, nonce_prefix, cs, content, iterations=it,
+                      memory_kib=mem, lanes=lanes, meta=meta)
     raise FormatError(f"Unsupported key-derivation function: {name!r}.")
 
 
@@ -451,6 +491,17 @@ def inspect(data_or_stream: bytes | BinaryIO) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 def _derive_key(secret: Secret, header: Header) -> bytes:
+    if header.kdf == KDF_ARGON2ID:
+        if not isinstance(secret, PasswordSecret):
+            raise InvalidSecretError("This data is protected with a password, not a raw key.")
+        if header.iterations is None or header.memory_kib is None or header.lanes is None:
+            raise FormatError("Missing Argon2id parameters.")  # guaranteed by validation
+        try:
+            argon = Argon2id(salt=header.salt, length=KEY_LEN, iterations=header.iterations,
+                             lanes=header.lanes, memory_cost=header.memory_kib)
+        except UnsupportedAlgorithm:  # pragma: no cover - depends on the OpenSSL build
+            raise CipherError("Argon2id is not available in this cryptography/OpenSSL build.") from None
+        return argon.derive(secret.encoded(header.version))
     if header.kdf == KDF_PBKDF2:
         if not isinstance(secret, PasswordSecret):
             raise InvalidSecretError("This data is protected with a password, not a raw key.")
@@ -594,9 +645,46 @@ class DecryptResult:
     plaintext_bytes: int
 
 
+@dataclass(frozen=True)
+class PasswordKdf:
+    """Cost parameters for deriving a key from a password when ENCRYPTING.
+
+    Decryption never uses this: it reads the parameters stored in the header.
+    """
+
+    name: str = KDF_ARGON2ID
+    iterations: int = ARGON2_DEFAULT_ITERATIONS
+    memory_kib: int = ARGON2_DEFAULT_MEMORY_KIB
+    lanes: int = ARGON2_DEFAULT_LANES
+
+    @classmethod
+    def pbkdf2(cls, iterations: int = DEFAULT_ITERATIONS) -> PasswordKdf:
+        return cls(KDF_PBKDF2, iterations, 0, 0)
+
+    def validate(self) -> None:
+        if self.name == KDF_ARGON2ID:
+            if not (1 <= self.iterations <= ARGON2_MAX_ITERATIONS and 1 <= self.lanes <= ARGON2_MAX_LANES
+                    and max(ARGON2_MIN_MEMORY_KIB, 8 * self.lanes) <= self.memory_kib <= ARGON2_MAX_MEMORY_KIB):
+                raise ValueError("Invalid Argon2id parameters.")
+        elif self.name == KDF_PBKDF2:
+            if not (MIN_ITERATIONS <= self.iterations <= MAX_ITERATIONS):
+                raise ValueError("Invalid PBKDF2 iteration count.")
+        else:
+            raise ValueError(f"Unsupported password KDF: {self.name!r}.")
+
+    def describe(self) -> str:
+        if self.name == KDF_ARGON2ID:
+            return f"Argon2id, {self.memory_kib // 1024} MiB memory, {self.iterations} pass{'es' if self.iterations != 1 else ''}, {self.lanes} lanes"
+        return f"PBKDF2-HMAC-SHA256, {self.iterations:,} iterations"
+
+
+DEFAULT_PASSWORD_KDF = PasswordKdf()
+
+
 def encrypt_stream(src: BinaryIO, dst: BinaryIO, secret: Secret, *,
                    content: str = CONTENT_FILE,
-                   iterations: int = DEFAULT_ITERATIONS,
+                   password_kdf: PasswordKdf | None = None,
+                   iterations: int | None = None,
                    chunk_size: int = DEFAULT_CHUNK_SIZE,
                    metadata: dict[str, Any] | None = None,
                    progress: ProgressFn = None) -> Header:
@@ -606,6 +694,10 @@ def encrypt_stream(src: BinaryIO, dst: BinaryIO, secret: Secret, *,
     the payload, so it is as confidential and tamper-proof as the data.
     `progress(n)` receives the number of payload bytes processed so far and
     may raise OperationCancelled to abort.
+
+    Password secrets use `password_kdf` (Argon2id by default). Passing only
+    `iterations` explicitly selects PBKDF2 with that count (CIPHER 2.0
+    compatible); it is never chosen implicitly.
     """
     if content not in CONTENT_TYPES:
         raise ValueError("Invalid content type.")
@@ -614,10 +706,14 @@ def encrypt_stream(src: BinaryIO, dst: BinaryIO, secret: Secret, *,
     meta_bytes = encode_metadata(metadata) if metadata is not None else b""
     nonce_prefix = os.urandom(NONCE_PREFIX_LEN)
     if isinstance(secret, PasswordSecret):
-        if not (MIN_ITERATIONS <= iterations <= MAX_ITERATIONS):
-            raise ValueError("Invalid PBKDF2 iteration count.")
-        header = Header(FORMAT_VERSION, ALG_AES256GCM, KDF_PBKDF2, os.urandom(SALT_LEN),
-                        nonce_prefix, chunk_size, content, iterations=iterations,
+        if password_kdf is None:
+            password_kdf = PasswordKdf.pbkdf2(iterations) if iterations is not None else DEFAULT_PASSWORD_KDF
+        password_kdf.validate()
+        argon = password_kdf.name == KDF_ARGON2ID
+        header = Header(FORMAT_VERSION, ALG_AES256GCM, password_kdf.name, os.urandom(SALT_LEN),
+                        nonce_prefix, chunk_size, content, iterations=password_kdf.iterations,
+                        memory_kib=password_kdf.memory_kib if argon else None,
+                        lanes=password_kdf.lanes if argon else None,
                         meta=metadata is not None)
     elif isinstance(secret, KeySecret):
         header = Header(FORMAT_VERSION, ALG_AES256GCM, KDF_HKDF, os.urandom(HKDF_SALT_LEN),
@@ -791,6 +887,10 @@ def self_test() -> dict[str, Any]:
             "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"
             "49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783")
         # RFC 5869 test case 1 (HKDF-SHA256).
+        # RFC 9106 section 5.3 (Argon2id test vector).
+        results["argon2id_kat"] = Argon2id(salt=b"\x02" * 16, length=32, iterations=3, lanes=4, memory_cost=32,
+                                           ad=b"\x04" * 12, secret=b"\x03" * 8).derive(b"\x01" * 32).hex() == (
+            "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
         results["hkdf_kat"] = HKDF(hashes.SHA256(), 42, bytes(range(13)), bytes(range(0xF0, 0xFA))).derive(
             b"\x0b" * 22).hex() == ("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db0"
                                     "2d56ecc4c5bf34007208d5b887185865")

@@ -12,15 +12,11 @@ import threading
 import webbrowser
 from pathlib import Path
 
+from .platform_integration import fatal, macos_bundle, resource_root
+
 MIN_PYTHON = (3, 11)
 REQUIRED_MODULES = {"fastapi": "fastapi", "uvicorn": "uvicorn", "cryptography": "cryptography",
                     "multipart": "python-multipart", "pydantic": "pydantic"}
-
-
-def _resource_root() -> Path:
-    """Folder containing `frontend/` (differs when running from a PyInstaller bundle)."""
-    bundle = getattr(sys, "_MEIPASS", None)
-    return Path(bundle) if bundle else Path(__file__).resolve().parents[1]
 
 
 def check_environment() -> list[str]:
@@ -60,13 +56,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A windowed bundle may start without usable standard streams.
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115
     args = parse_args(argv)
     problems = check_environment()
     if problems:
-        print("CIPHER cannot start:\n  " + "\n  ".join(problems), file=sys.stderr)
+        fatal("CIPHER cannot start:\n  " + "\n  ".join(problems))
         return 2
     if hasattr(os, "geteuid") and os.geteuid() == 0 and not args.allow_root:
-        print("CIPHER refuses to run as root/administrator. Run it as your normal user account.", file=sys.stderr)
+        fatal("CIPHER refuses to run as root/administrator. Run it as your normal user account.")
         return 2
     os.umask(0o077)  # every file CIPHER creates is private to the current user
 
@@ -84,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
                            "log_level": "debug" if args.dev else None,
                            "open_browser": False if args.no_browser else None})
     except ConfigError as e:
-        print(f"CIPHER configuration error: {e}", file=sys.stderr)
+        fatal(f"CIPHER configuration error: {e}")
         return 2
 
     if args.check:
@@ -95,12 +96,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if st["passed"] else 1
 
     if not port_available(cfg.port):
-        print(f"Port {cfg.port} is already in use. CIPHER may already be running, or choose another port:\n"
-              f"  start script --port {cfg.port + 1}", file=sys.stderr)
+        if macos_bundle():
+            fatal(f"CIPHER is already running (port {cfg.port} is in use). Use the CIPHER tab in your browser, "
+                  "or click Open CIPHER. To stop it, use Quit CIPHER in the sidebar.",
+                  url=f"http://127.0.0.1:{cfg.port}/")
+        else:
+            print(f"Port {cfg.port} is already in use. CIPHER may already be running, or choose another port:\n"
+                  f"  start script --port {cfg.port + 1}", file=sys.stderr)
         return 3
 
     log_file = setup_logging(cfg.log_level, cfg.data_dir, cfg.log_to_file)
-    root = _resource_root()
+    root = resource_root()
 
     if args.dev:
         # Reload mode needs an import string; the session token is disabled so the page survives reloads.
@@ -120,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Open this link in your browser:\n\n    {url}\n", flush=True)
     if not app.state.ctx.selftest["passed"]:
         print("WARNING: the cryptographic self-test failed. Do not use CIPHER on this system.", flush=True)
+        if macos_bundle():
+            threading.Thread(target=fatal, daemon=True, args=(
+                "WARNING: the cryptographic self-test failed. Do not use CIPHER on this system.",)).start()
     if cfg.open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     server.run()
@@ -132,4 +141,4 @@ def dev_app():  # pragma: no cover - only used by uvicorn --reload
     from .logging_setup import setup_logging
     cfg = load_config()
     log_file = setup_logging("debug", cfg.data_dir, cfg.log_to_file)
-    return create_app(frontend_dir=_resource_root() / "frontend", access_token=None, config=cfg, log_file=log_file)
+    return create_app(frontend_dir=resource_root() / "frontend", access_token=None, config=cfg, log_file=log_file)

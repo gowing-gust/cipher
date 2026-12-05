@@ -1,4 +1,4 @@
-# Exact versions CIPHER 2.0.0 was tested with (Python 3.11+).
+# Exact versions CIPHER 2.1.0 was tested with (Python 3.11+).
 # Install with:  python -m pip install -r requirements.lock
 annotated-doc==0.0.7
 annotated-types==0.8.0

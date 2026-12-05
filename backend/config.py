@@ -7,28 +7,14 @@ then environment variables, then command-line options. See cipher.example.toml.
 from __future__ import annotations
 
 import os
-import sys
 import tomllib
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-FROZEN = bool(getattr(sys, "frozen", False))  # running from a PyInstaller bundle
-# A bundle's own folder may be read-only or replaced on upgrade, so a packaged
-# CIPHER keeps its data and config in the user's per-application folder instead.
+from .platform_integration import PROJECT_ROOT, app_home  # noqa: F401 - PROJECT_ROOT re-exported
 
-
-def _user_app_dir() -> Path:
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-        return base / "CIPHER"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "CIPHER"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "cipher"
-
-
-APP_HOME = _user_app_dir() if FROZEN else PROJECT_ROOT
+APP_HOME = app_home()
 DEFAULT_CONFIG_FILE = APP_HOME / "cipher.toml"
 LOG_LEVELS = ("debug", "info", "warning", "error")
 

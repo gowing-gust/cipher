@@ -2,6 +2,33 @@
 
 All notable changes to CIPHER. Versions follow semantic versioning. Defect numbers (D1–D14) refer to `PROJECT_AUDIT.md`.
 
+## 2.1.0 — 2026-12-04
+
+### Cryptography
+- **Argon2id** (RFC 9106, through `cryptography` ≥ 44) is now the default password KDF for new data: 64 MiB memory, 3 passes, 4 lanes, 16-byte salt. The parameters are stored in the authenticated header and have bounds on read (8 MiB–1 GiB, 1–16 passes, 1–16 lanes), so a crafted header cannot exhaust memory. PBKDF2-HMAC-SHA256 (600 000 iterations) can still be chosen in **Security settings**, after a confirmation. Old PBKDF2 files decrypt as before. The start-up self-test gained an RFC 9106 Argon2id known-answer test.
+- Each cryptographic decision is documented in the new [CRYPTOGRAPHY.md](CRYPTOGRAPHY.md), and the new [THREAT_MODEL.md](THREAT_MODEL.md) covers the threat model.
+
+### Keys
+- **Key rotation.** Rotating creates a new key and marks the old one **retired**. A retired key still decrypts but can no longer encrypt. If saving the store fails, the rotation is rolled back.
+- **Full backup and restore.** All keys go into one password-encrypted file (Argon2id). Restoring merges into the current store, never overwrites existing keys, and refuses tampered backups without changing anything.
+- **Re-encrypt a file.** Moves a file to a new key or password. The new file is checked by decrypting it again before it is published, and the original is never changed.
+
+### Interface
+- New sections: **Home**, **Encrypt files**, **Decrypt files**, **Re-encrypt a file**, **Key management**, **Security settings**, **Application settings**, **Activity history** and **About & documentation**, which renders the bundled documentation offline. The old `#/settings` link redirects.
+- A **light theme**, and a "Match the system" theme that follows the operating system live.
+- Rotate and Back up all keys controls, and a retired-key badge.
+
+### Packaging and verification
+- **Windows installer** (Inno Setup, per-user, no administrator rights) and **macOS disk images** for Apple silicon and Intel, plus portable zips. All are built by GitHub Actions on Windows Server 2022 and 2025, macOS 15 arm64 and Intel, and Ubuntu 24.04.
+- `packaging/smoke_test.py` checks a built or installed package through its API: real encryption and decryption, tamper and wrong-password refusal, a 5 MiB file, truncation, Argon2id defaults and bundled docs.
+- The whole browser test suite can run against the packaged executable (`CIPHER_E2E_EXECUTABLE`).
+- Offline checks: no outbound sockets in the backend tests, no external requests from the interface, and package smoke tests in a network namespace with only loopback (Linux) and behind an outbound firewall block (Windows).
+- A test confirms that an interrupted upload leaves no partial file.
+- New docs: BUILDING, DEVELOPMENT, TESTING, RELEASE_VERIFICATION and RELEASE_NOTES.
+
+### Dependencies
+- `cryptography>=44.0,<52` (for Argon2id). FastAPI now pulls in `opentelemetry-api`. That package is the API only, with no SDK and no exporter, so it cannot send anything. See SECURITY.md, "Dependencies".
+
 ## 2.0.0 — 2026-12-04
 
 ### Security and correctness fixes

@@ -1,4 +1,4 @@
-"""Uploads and background file jobs (encrypt / decrypt / verify).
+"""Uploads and background file jobs (encrypt / decrypt / verify / re-encrypt).
 
 Flow:
   1. The browser streams a file to `POST /api/v1/uploads`. The bytes land in a
@@ -15,6 +15,10 @@ Fail-closed guarantees:
     and the job reports failure. A job is only marked "succeeded" after the
     result has been fully written, flushed and published.
   * Results never overwrite existing files.
+  * Re-encryption (key rotation, password change) decrypts into a private
+    work file, encrypts that into a new container with the new credential,
+    then verifies the NEW container with the new credential before it is
+    published. The original encrypted file is never modified or deleted.
 """
 
 from __future__ import annotations
@@ -47,7 +51,7 @@ from ..errors import ErrorInfo, classify, log_unexpected
 
 log = logging.getLogger("cipher.jobs")
 
-KINDS = ("encrypt", "decrypt", "verify")
+KINDS = ("encrypt", "decrypt", "verify", "reencrypt")
 ACTIVE_STATES = ("queued", "running")
 _PREVIEW_BYTES = ce.PREAMBLE_LEN + ce.MAX_HEADER_LEN
 
@@ -175,10 +179,11 @@ class Job:
 
 @dataclass(frozen=True)
 class JobOptions:
-    iterations: int
+    password_kdf: ce.PasswordKdf
     chunk_size: int
     hide_filename: bool
     output_dir: Path | None  # None -> browser download
+    new_secret: ce.Secret | None = None  # re-encryption only
 
 
 class JobManager:
@@ -196,12 +201,16 @@ class JobManager:
     def submit(self, kind: str, upload: Upload, secret: ce.Secret, mode: str, opts: JobOptions) -> Job:
         if kind not in KINDS:
             raise ValueError("Unknown job kind.")
+        if (kind == "reencrypt") != (opts.new_secret is not None):
+            raise ValueError("A new credential is required for (and only for) re-encryption.")
         job = Job(secrets.token_urlsafe(12), kind, upload.id,
                   "none" if kind == "verify" else ("folder" if opts.output_dir else "download"), mode)
         job.total = self._expected_bytes(kind, upload)
         out_dir = opts.output_dir or self.work_dir
         if kind != "verify":
             check_free_space(out_dir, upload.size + 1024 * 1024)
+        if kind == "reencrypt":
+            check_free_space(self.work_dir, upload.size + 1024 * 1024)
         with self._lock:
             self._jobs[job.id] = job
         self._pool.submit(self._run, job, upload, secret, opts)
@@ -275,6 +284,8 @@ class JobManager:
         """Bytes of payload the engine will report, for the progress bar."""
         if kind == "encrypt" or not upload.cipher_info:
             return upload.size
+        if kind == "reencrypt":  # decrypt + encrypt + verify passes over the plaintext
+            return 3 * JobManager._expected_bytes("decrypt", upload)
         info = upload.cipher_info
         body = max(upload.size - info["header_bytes"], 0)
         chunks = max(1, math.ceil(body / (info["chunk_size"] + ce.TAG_LEN)))
@@ -285,9 +296,9 @@ class JobManager:
             unlink_quiet(job.output_path)
             job.output_path = None
 
-    def _progress(self, job: Job):
+    def _progress(self, job: Job, offset: int = 0):
         def cb(n: int) -> None:
-            job.done = n
+            job.done = offset + n
             if job.cancel_event.is_set():
                 raise ce.OperationCancelled()
         return cb
@@ -306,12 +317,16 @@ class JobManager:
                               "original_name": res.metadata.get("name"), **res.header.public_info()}
                 self._finish(job, "succeeded")
                 return
+            if job.kind == "reencrypt":
+                self._reencrypt(job, upload, secret, opts)
+                return
             out_dir = opts.output_dir or self.work_dir
             fd: int
             part, fd = new_part_file(out_dir)
             with os.fdopen(fd, "wb") as dst, open(upload.path, "rb") as src:
                 if job.kind == "encrypt":
-                    ce.encrypt_stream(src, dst, secret, content=ce.CONTENT_FILE, iterations=opts.iterations,
+                    ce.encrypt_stream(src, dst, secret, content=ce.CONTENT_FILE,
+                                      password_kdf=opts.password_kdf,
                                       chunk_size=opts.chunk_size, metadata={"name": upload.name},
                                       progress=self._progress(job))
                     name = (f"encrypted-{secrets.token_hex(4)}.cipher" if opts.hide_filename
@@ -325,22 +340,8 @@ class JobManager:
                              "verified": True, "format_version": res.header.version}
                 dst.flush()
                 os.fsync(dst.fileno())
-            if job.cancel_event.is_set():
-                raise ce.OperationCancelled()
-            size = part.stat().st_size
-            if opts.output_dir:
-                final = publish_exclusive(part, opts.output_dir, name)
-                part = None
-                job.output_path = final
-                job.result = {"saved": True, "filename": final.name, "directory": str(final.parent),
-                              "bytes": size, **extra}
-            else:
-                job.output_path, part = part, None
-                job.download_name = name
-                job.download_token = secrets.token_urlsafe(32)
-                job.result = {"saved": False, "filename": name, "bytes": size, **extra}
-            job.done = job.total
-            self._finish(job, "succeeded")
+            self._deliver(job, part, name, opts, extra)
+            part = None
         except BaseException as e:  # noqa: BLE001 - every failure must be reported, never swallowed
             info = classify(e)
             if info.unexpected:
@@ -348,6 +349,56 @@ class JobManager:
             self._finish(job, "cancelled" if isinstance(e, ce.OperationCancelled) else "failed", error=info)
         finally:
             unlink_quiet(part)  # fail closed: partial output never survives
+
+    def _deliver(self, job: Job, part: Path, name: str, opts: JobOptions, extra: dict[str, Any]) -> None:
+        """Publish a finished work file and mark the job succeeded (the work file is consumed)."""
+        if job.cancel_event.is_set():
+            raise ce.OperationCancelled()
+        size = part.stat().st_size
+        if opts.output_dir:
+            final = publish_exclusive(part, opts.output_dir, name)
+            job.output_path = final
+            job.result = {"saved": True, "filename": final.name, "directory": str(final.parent),
+                          "bytes": size, **extra}
+        else:
+            job.output_path = part
+            job.download_name = name
+            job.download_token = secrets.token_urlsafe(32)
+            job.result = {"saved": False, "filename": name, "bytes": size, **extra}
+        job.done = job.total
+        self._finish(job, "succeeded")
+
+    def _reencrypt(self, job: Job, upload: Upload, old: ce.Secret, opts: JobOptions) -> None:
+        assert opts.new_secret is not None  # enforced by submit()
+        plain: Path | None = None
+        part: Path | None = None
+        try:
+            plain, fd = new_part_file(self.work_dir)
+            with os.fdopen(fd, "wb") as dst, open(upload.path, "rb") as src:
+                res = ce.decrypt_stream(src, dst, old, allowed_content=ce.USER_CONTENT,
+                                        progress=self._progress(job))
+            third = res.plaintext_bytes
+            part, fd = new_part_file(opts.output_dir or self.work_dir)
+            meta = {"name": res.metadata["name"]} if res.metadata.get("name") else None
+            with os.fdopen(fd, "wb") as dst, open(plain, "rb") as src:
+                ce.encrypt_stream(src, dst, opts.new_secret, content=res.header.content,
+                                  password_kdf=opts.password_kdf, chunk_size=opts.chunk_size,
+                                  metadata=meta, progress=self._progress(job, third))
+                dst.flush()
+                os.fsync(dst.fileno())
+            unlink_quiet(plain)
+            plain = None
+            with open(part, "rb") as src:  # prove the new file opens with the NEW credential
+                check = ce.verify_stream(src, opts.new_secret, progress=self._progress(job, 2 * third))
+            if check.plaintext_bytes != third:
+                raise ce.CipherError("Re-encryption verification failed: size mismatch.")
+            name = upload.name if upload.name.lower().endswith(".cipher") else encrypted_name(upload.name)
+            self._deliver(job, part, name, opts, {"verified": True, "original_unchanged": True,
+                                                  "new_kdf": check.header.kdf, "new_key_id": check.header.key_id})
+            part = None
+        finally:
+            unlink_quiet(plain)
+            unlink_quiet(part)
 
     @staticmethod
     def _decrypted_name(upload_name: str, res: ce.DecryptResult) -> str:

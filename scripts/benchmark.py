@@ -43,8 +43,13 @@ def timed(fn, repeats: int) -> float:
 def bench_kdf(repeats: int) -> list[dict]:
     rows = []
     for it in (210_000, 600_000, 1_000_000):
-        s = timed(lambda it=it: ce.encrypt_bytes(b"x", PASSWORD, content=ce.CONTENT_TEXT, iterations=it), repeats)
+        kdf = ce.PasswordKdf.pbkdf2(it)
+        s = timed(lambda kdf=kdf: ce.encrypt_bytes(b"x", PASSWORD, content=ce.CONTENT_TEXT, password_kdf=kdf), repeats)
         rows.append({"test": f"Password text encrypt, PBKDF2 {it:,} iterations", "seconds": s})
+    for mib, passes in ((19, 2), (64, 3), (256, 3)):
+        kdf = ce.PasswordKdf(ce.KDF_ARGON2ID, passes, mib * 1024, ce.ARGON2_DEFAULT_LANES)
+        s = timed(lambda kdf=kdf: ce.encrypt_bytes(b"x", PASSWORD, content=ce.CONTENT_TEXT, password_kdf=kdf), repeats)
+        rows.append({"test": f"Password text encrypt, Argon2id {mib} MiB, {passes} passes, 4 lanes", "seconds": s})
     return rows
 
 
@@ -60,7 +65,7 @@ def bench_text(repeats: int) -> list[dict]:
         rows.append({"test": f"Raw-key text encrypt, {label}", "seconds": enc})
         rows.append({"test": f"Raw-key text decrypt, {label}", "seconds": dec})
     tok = ce.encrypt_text("hello", PASSWORD)
-    rows.append({"test": "Password text decrypt (600,000 iterations), 5 bytes",
+    rows.append({"test": "Password text decrypt (Argon2id default), 5 bytes",
                  "seconds": timed(lambda: ce.decrypt_text(tok, PASSWORD), repeats)})
     return rows
 

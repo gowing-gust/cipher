@@ -78,6 +78,7 @@ Files go through a three-step flow: upload a copy, start a background job, then 
 | `GET /api/v1/uploads/{id}` / `DELETE …` | Describe or delete an upload. Uploads expire after `upload_ttl_minutes` (60). |
 | `POST /api/v1/encrypt/file` | `{"upload_id", "credential", "destination": "download"\|"folder", "hide_filename": bool?}`. Returns **202** with a job. |
 | `POST /api/v1/decrypt/file` | `{"upload_id", "credential", "destination"}`. Returns **202**. Refuses non-CIPHER files (400) and key/key store containers (422). |
+| `POST /api/v1/reencrypt/file` | `{"upload_id", "credential", "new_credential", "destination"}`. Decrypts and verifies the uploaded file with `credential`, encrypts it with `new_credential` (keeping the original name in the encrypted metadata), then **decrypts the new copy again** before publishing it. Returns **202**. A wrong old credential or a tampered file fails with 403 and produces no output. |
 | `POST /api/v1/verify/file` | `{"upload_id", "credential"}`. Authenticates every chunk without writing any plaintext. Returns **202**. |
 | `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}` | `{"job_id", "kind", "state": queued\|running\|succeeded\|failed\|cancelled, "percent", "bytes_done", "bytes_total", "elapsed_seconds", "cancellable", "result", "error", "download_url"?}` |
 | `POST /api/v1/jobs/{id}/cancel` | Cancel at the next chunk boundary. Partial output is deleted and the job ends as `cancelled`. |
@@ -99,12 +100,15 @@ Notes:
 | `POST /api/v1/keystore/unlock` | `{"password"}` | 403 on a wrong password; 429 after repeated failures |
 | `POST /api/v1/keystore/lock` | – | Drops the keys from memory |
 | `POST /api/v1/keystore/password` | `{"current_password", "new_password"}` | Re-encrypts the store |
-| `GET /api/v1/keys` | – | Metadata only: `id`, `label`, `description`, `created`. Never key material. |
+| `POST /api/v1/keystore/backup` | `{"password"}` (a backup password, at least 8 characters) | Returns `cipher-keystore-backup.cipherkey`: **every** key, in one container encrypted with the backup password (`Cache-Control: no-store`). The store must be unlocked. |
+| `POST /api/v1/keystore/restore` | multipart: `file`, `password` | Restores a full backup **or** a single-key `.cipherkey`. Merges into the unlocked store and never overwrites: `{"restored": [keys], "skipped": [ids already present]}`. A tampered backup or wrong password gives 403 and changes nothing. |
+| `GET /api/v1/keys` | – | Metadata only: `id`, `label`, `description`, `created`, `status` (`active` or `retired`), `retired_at`, `replaced_by`. Never key material. |
 | `POST /api/v1/keys/generate` | `{"label"?, "description"?, "store": true}` | `store: true` saves the key and returns its metadata. **`store: false` returns a one-time key** (`{"key", "key_id", "stored": false, "warning"}`) with `Cache-Control: no-store`. The key is not saved anywhere. |
 | `POST /api/v1/keys/inspect` | `{"key"}` | Returns the key ID of a raw key without storing it |
 | `POST /api/v1/keys/import` | `{"key", "label"?, "description"?}` | Adds a raw key to the store |
 | `POST /api/v1/keys/import-file` | multipart: `file`, `password`, `label`? | Imports a `.cipherkey` backup |
 | `POST /api/v1/keys/{id}/export` | `{"password"}` | Returns a `.cipherkey` file encrypted with the given backup password |
+| `POST /api/v1/keys/{id}/rotate` | `{"label"?}` | Creates a new key and marks this one `retired`: `{"new", "retired"}`. Retired keys still decrypt but are refused for encryption with a key store error that explains this. If the store cannot be saved, the rotation is undone. |
 | `PATCH /api/v1/keys/{id}` | `{"label"?, "description"?}` | |
 | `DELETE /api/v1/keys/{id}` | – | Permanent |
 
@@ -114,7 +118,9 @@ Notes:
 |---|---|
 | `GET /api/v1/status` | Version, self-test result, engine parameters, format versions, key store state, active jobs, `limits` (including `result_ttl_minutes`) and output folder status |
 | `GET /api/v1/about` | Version, platform and dependency versions |
-| `GET /api/v1/settings` / `PUT /api/v1/settings` | Read or change preferences (partial updates; every value is validated) |
+| `GET /api/v1/settings` / `PUT /api/v1/settings` | Read or change preferences (partial updates; every value is validated). Security fields: `password_kdf` (`"argon2id"` default, or `"pbkdf2"`), `argon2_memory_mib` (19–1024), `argon2_iterations` (1–10), `pbkdf2_iterations`, `chunk_size_kib`, `hide_filenames`, `keystore_autolock_minutes`. Application fields include `theme` (`"dark"`, `"light"`, `"system"`), `accent`, `density`, `font_scale`, `reduce_motion`, `show_tooltips`, `default_destination`, `output_dir`, `activity_log_enabled` and `activity_log_limit`. |
+| `GET /api/v1/docs/index` | The documentation pages bundled with this copy: `[{"slug", "title", "file", "available"}]` |
+| `GET /api/v1/docs/page/{slug}` | One page as Markdown text. Only slugs from the fixed list are served, so paths cannot be read; others give 404. |
 | `GET /api/v1/activity` / `DELETE …` | Metadata-only activity log |
 | `GET /api/v1/storage` | Files in the output folder |
 | `POST /api/v1/storage/files/{name}/link` | Creates a **single-use** download link, valid for 120 seconds |

@@ -1,6 +1,6 @@
 // CIPHER interface entry point: wires the shell (navigation, status, heartbeat, quit) and starts the router.
 import { onConnectivity, post, startHeartbeat } from "./api.js";
-import { register, startRouter } from "./router.js";
+import { alias, register, startRouter } from "./router.js";
 import { loadSettings, refreshStatus, state, subscribe } from "./state.js";
 import { $, esc, confirmDialog, toast } from "./ui.js";
 import { startOnboarding } from "./onboarding.js";
@@ -12,10 +12,15 @@ const pages = {
   "file-encrypt": () => import("./pages/file-encrypt.js"),
   "file-decrypt": () => import("./pages/file-decrypt.js"),
   keys: () => import("./pages/keys.js"),
-  settings: () => import("./pages/settings.js"),
+  reencrypt: () => import("./pages/reencrypt.js"),
+  "security-settings": () => import("./pages/security-settings.js"),
+  "app-settings": () => import("./pages/app-settings.js"),
+  activity: () => import("./pages/activity.js"),
+  about: () => import("./pages/about.js"),
   help: () => import("./pages/help.js"),
 };
 Object.entries(pages).forEach(([name, loader]) => register(name, loader));
+alias("settings", "app-settings"); // CIPHER 2.0 bookmarks
 
 /* ---------------- mobile navigation ---------------- */
 const sidebar = $("#sidebar");
@@ -41,7 +46,7 @@ function renderStatus(s) {
   const ok = st.self_test?.passed;
   pill.className = `status-pill ${ok ? "ok" : "danger"}`;
   pill.innerHTML = `<span class="dot"></span><span>${ok ? "Engine ready · self-test passed" : "Self-test FAILED"}</span>`;
-  $("#footVersion").textContent = `CIPHER ${st.version} · AES-256-GCM · local only`;
+  $("#footVersion").textContent = `CIPHER ${st.version} · AES-256-GCM · ${st.engine?.kdf || ""} · offline`;
   const ks = s.keystore;
   const chip = $("#keystoreChip");
   if (ks && ks.exists) {
@@ -75,7 +80,7 @@ export async function quitApp() {
     await post("/api/v1/shutdown");
     document.body.innerHTML = `<main class="content"><div class="card"><h2>CIPHER has stopped</h2>
       <p class="muted">The engine was shut down, the key store was locked and temporary files were removed. You can close this tab.
-      To use CIPHER again, start it with <code>start.sh</code> / <code>start.bat</code>.</p></div></main>`;
+      To use CIPHER again, start it from its application icon (or with <code>start.sh</code> / <code>start.bat</code> when running from source).</p></div></main>`;
   } catch (e) { toast("danger", "CIPHER did not quit", e.message); }
 }
 $("#quitBtn").addEventListener("click", quitApp);

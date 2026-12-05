@@ -21,7 +21,7 @@ class Strict(BaseModel):
 class Credential(Strict):
     """How the data is (or will be) protected.
 
-    * `password`: a password you choose (PBKDF2 derives the key).
+    * `password`: a password you choose (Argon2id derives the key).
     * `key`: a 256-bit key stored in the encrypted key store, chosen by `key_id`.
     * `raw`: a 256-bit key you paste in (hex or base64url), used once and never stored.
     """
@@ -53,6 +53,13 @@ class FileJobRequest(Strict):
     hide_filename: bool | None = None  # encryption only; None -> settings default
 
 
+class ReencryptJobRequest(Strict):
+    upload_id: str = Field(pattern=ID_PATTERN)
+    credential: Credential       # the credential the file is encrypted with now
+    new_credential: Credential   # the credential to protect the new copy with
+    destination: Literal["download", "folder"] = "download"
+
+
 class VerifyJobRequest(Strict):
     upload_id: str = Field(pattern=ID_PATTERN)
     credential: Credential
@@ -82,3 +89,7 @@ class ImportKeyRequest(Strict):
 class UpdateKeyRequest(Strict):
     label: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
+
+
+class RotateKeyRequest(Strict):
+    label: str | None = Field(default=None, max_length=200)  # None -> keep the old key's label

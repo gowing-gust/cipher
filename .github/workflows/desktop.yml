@@ -1,0 +1,209 @@
+# Build, test and verify CIPHER on Windows, macOS (Apple silicon and Intel) and Linux.
+# PyInstaller cannot cross-compile, so every package is built on its own operating system.
+# Any failing step fails the job; the release job runs only if every platform job passed.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, label: "Windows Server 2022 x64", platform: windows, arch: x64, publish: false }
+          - { os: windows-2025, label: "Windows Server 2025 x64", platform: windows, arch: x64, publish: true }
+          - { os: macos-15, label: "macOS 15 Apple silicon", platform: macos, arch: arm64, publish: true }
+          - { os: macos-15-intel, label: "macOS 15 Intel", platform: macos, arch: x64, publish: true }
+          - { os: ubuntu-24.04, label: "Ubuntu 24.04 x64", platform: linux, arch: x64, publish: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Platform information
+        run: |
+          python -c "import platform, sys; print(platform.platform(), platform.machine(), sys.version)"
+          mkdir -p reports
+
+      # ---- 1. install from source with the shipped setup script -------------------
+      - name: Source install (setup.bat)
+        if: matrix.platform == 'windows'
+        shell: cmd
+        run: call setup.bat
+      - name: Source install (setup.sh)
+        if: matrix.platform != 'windows'
+        run: ./setup.sh
+
+      - name: Locate the virtual environment
+        run: |
+          if [ "${{ matrix.platform }}" = windows ]; then echo "VPY=$PWD/.venv/Scripts/python.exe" >> "$GITHUB_ENV"
+          else echo "VPY=$PWD/.venv/bin/python" >> "$GITHUB_ENV"; fi
+
+      - name: Install test tools
+        run: |
+          "$VPY" -m pip install -r requirements-dev.txt pip-audit==2.10.1
+          if [ "${{ matrix.platform }}" = linux ]; then "$VPY" -m playwright install --with-deps chromium
+          else "$VPY" -m playwright install chromium; fi
+
+      # ---- 2. automated tests and static checks ----------------------------------
+      - name: Test suite (backend + browser)
+        run: "$VPY" -m pytest tests -q -p no:cacheprovider --junitxml=reports/pytest-source.xml
+
+      - name: Lint and type check
+        if: matrix.platform == 'linux'
+        run: |
+          .venv/bin/ruff check backend scripts packaging run.py --select E,F,W,B,S,UP,SIM --ignore E501,S101
+          .venv/bin/ruff check tests --select E,F,W,B,S,UP,SIM --ignore E501,S101,S105,S106,S108
+          .venv/bin/mypy backend --ignore-missing-imports
+
+      - name: Dependency vulnerability audit
+        run: |
+          set -o pipefail
+          "$VPY" -m pip_audit -r requirements.lock --desc 2>&1 | tee reports/pip-audit-runtime.txt
+          "$VPY" -m pip_audit -r packaging/requirements-build.txt 2>&1 | tee reports/pip-audit-build.txt
+
+      # ---- 3. build the standalone package ---------------------------------------
+      - name: Build package
+        run: |
+          "$VPY" -m pip install -r packaging/requirements-build.txt
+          "$VPY" packaging/build_desktop.py --archive
+
+      - name: Locate the executable
+        run: |
+          case "${{ matrix.platform }}" in
+            windows) echo "EXE=$PWD/packaging/dist/cipher/cipher.exe" >> "$GITHUB_ENV" ;;
+            macos)   echo "EXE=$PWD/packaging/dist/CIPHER.app/Contents/MacOS/CIPHER" >> "$GITHUB_ENV" ;;
+            linux)   echo "EXE=$PWD/packaging/dist/cipher/cipher" >> "$GITHUB_ENV" ;;
+          esac
+
+      - name: Verify the macOS bundle
+        if: matrix.platform == 'macos'
+        run: |
+          codesign --verify --deep --strict --verbose=2 packaging/dist/CIPHER.app
+          plutil -p packaging/dist/CIPHER.app/Contents/Info.plist | grep -E "CFBundleShortVersionString|LSMinimumSystemVersion|LSUIElement"
+          lipo -archs "$EXE"
+
+      - name: Smoke test (built package)
+        run: |
+          set -o pipefail
+          python packaging/smoke_test.py "$EXE" | tee reports/smoke-built.txt
+
+      - name: Browser tests against the packaged executable
+        run: CIPHER_E2E_EXECUTABLE="$EXE" "$VPY" -m pytest tests/e2e -q -p no:cacheprovider --junitxml=reports/pytest-packaged.xml
+
+      - name: Offline check (no network namespace)
+        if: matrix.platform == 'linux'
+        run: |
+          # A private network namespace with only a loopback interface: any outbound connection would fail.
+          PY="$(command -v python)"
+          sudo unshare -n sh -c "ip link set lo up && ip -o addr && sudo -u $USER env PATH='$PATH' HOME='$HOME' '$PY' packaging/smoke_test.py '$EXE'" | tee reports/smoke-offline.txt
+          test "${PIPESTATUS[0]}" -eq 0
+
+      # ---- 4. installer / disk image, installed-copy verification ----------------
+      - name: Build Windows installer
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; }
+          & $iscc /Qp /DAppVersion=$(python -c "import sys; sys.path.insert(0, '.'); from backend import __version__; print(__version__)") /DArch=${{ matrix.arch }} packaging\windows\cipher.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install silently (per-user) and verify the installed copy
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem packaging\dist\CIPHER-*-setup.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/LOG=reports\install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content reports\install.log; exit 1 }
+          $exe = "$env:LOCALAPPDATA\Programs\CIPHER\cipher.exe"
+          if (-not (Test-Path $exe)) { Write-Error "not installed at $exe"; exit 1 }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\CIPHER\CIPHER.lnk")) { Write-Error "Start-menu shortcut missing"; exit 1 }
+          # Block all outbound traffic for the installed executable; loopback is not filtered by Windows Firewall.
+          New-NetFirewallRule -DisplayName "CIPHER offline test" -Direction Outbound -Program $exe -Action Block | Out-Null
+          python packaging\smoke_test.py $exe | Tee-Object reports\smoke-installed.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-NetFirewallRule -DisplayName "CIPHER offline test"
+          $un = "$env:LOCALAPPDATA\Programs\CIPHER\unins000.exe"
+          $u = Start-Process $un -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if ($u.ExitCode -ne 0 -or (Test-Path $exe)) { Write-Error "uninstall failed"; exit 1 }
+          "installer: install, offline smoke test and uninstall passed" | Tee-Object -Append reports\smoke-installed.txt
+
+      - name: Build disk image and verify the installed copy
+        if: matrix.platform == 'macos'
+        run: |
+          VERSION=$(python -c "import sys; sys.path.insert(0, '.'); from backend import __version__; print(__version__)")
+          DMG=$(packaging/macos/make_dmg.sh "$VERSION" "${{ matrix.arch }}" | tail -1)
+          hdiutil verify "$DMG"
+          MNT=$(hdiutil attach -nobrowse -readonly "$DMG" | awk -F'\t' '/\/Volumes\// {print $NF}')
+          mkdir -p "$HOME/Applications"
+          ditto "$MNT/CIPHER.app" "$HOME/Applications/CIPHER.app"
+          hdiutil detach "$MNT"
+          codesign --verify --deep --strict "$HOME/Applications/CIPHER.app"
+          set -o pipefail
+          python packaging/smoke_test.py "$HOME/Applications/CIPHER.app/Contents/MacOS/CIPHER" | tee reports/smoke-installed.txt
+
+      # ---- 5. artifacts -----------------------------------------------------------
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p upload
+          cp packaging/dist/*.zip packaging/dist/*.exe packaging/dist/*.dmg upload/ 2>/dev/null || true
+          cp -r reports upload/reports-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.os }}
+          ls -la upload
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cipher-${{ matrix.os }}
+          path: upload/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Select release files and checksums
+        run: |
+          mkdir -p release
+          # Windows Server 2022 and 2025 builds are identical in purpose; publish the 2025 build.
+          cp artifacts/cipher-windows-2025/*.exe artifacts/cipher-windows-2025/*.zip release/
+          cp artifacts/cipher-macos-15/*.dmg artifacts/cipher-macos-15/*.zip release/
+          cp artifacts/cipher-macos-15-intel/*.dmg artifacts/cipher-macos-15-intel/*.zip release/
+          cp artifacts/cipher-ubuntu-24.04/*.zip release/
+          (cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* --title "CIPHER ${GITHUB_REF_NAME#v}" \
+            --notes-file documentation/RELEASE_NOTES.md --verify-tag

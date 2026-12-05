@@ -1,4 +1,4 @@
-# Known Limitations (v2.0)
+# Known Limitations (v2.1)
 
 This is an honest list of what CIPHER does **not** do, or does only partially.
 
@@ -6,15 +6,16 @@ This is an honest list of what CIPHER does **not** do, or does only partially.
 - **No independent security audit or certification.** The design uses standard primitives and is covered by an extensive automated test suite, but no third party has reviewed it. See `SECURITY.md` → "Items needing professional review".
 
 ## Cryptography
-- **The password KDF is PBKDF2, not a memory-hard function.** PBKDF2-HMAC-SHA256 at 600,000 iterations follows current OWASP guidance, but Argon2id or scrypt would resist GPU and ASIC cracking better. The format can add them as a new `kdf.name`. Until then, long passphrases matter.
+- **Argon2id slows guessing but does not stop it.** At the default 64 MiB and 3 passes, each guess costs about 0.1 s on a desktop CPU. A short or common password can still be guessed offline. Files encrypted with PBKDF2 (versions before 2.1, or when PBKDF2 is chosen) are not memory-hard; re-encrypt them to move them to Argon2id.
 - **Weak passwords stay weak.** The strength meter is only an estimate, and the minimum length is 8 characters.
 - **No public-key encryption or signatures.** Sharing encrypted data means sharing a password or raw key over a separate secure channel.
-- **No re-encryption tool.** To change a file's password, decrypt it and encrypt it again. The key store password *can* be changed.
+- **Key rotation does not re-encrypt existing files automatically.** After rotating, existing files still use the retired key (which keeps decrypting them). Use **Re-encrypt a file** one file at a time; there is no batch re-encryption.
+- **The key store password itself is protected by Argon2id only after it is next saved**, for example after a change or a new key. Older stores stay readable.
 
 ## Metadata that is not hidden
 - **File names.** By default an encrypted file is named `original.ext.cipher`. Turn on **Hide file names** for a random outer name; the real name is then stored only inside the encrypted metadata record (format v2).
 - **Approximate size.** Ciphertext = plaintext + about 0.3–1 KB of header and metadata + 16 bytes per 1 MiB chunk.
-- **Header fields** are authenticated but readable: the KDF type, iteration count, chunk size, content type (`file`/`text`/`key`/`keystore`) and the raw-key ID.
+- **Header fields** are authenticated but readable: the KDF type and its cost parameters, chunk size, content type (`file`/`text`/`key`/`keystore`) and the raw-key ID.
 
 ## Memory and the operating system
 - **Secrets in memory cannot be reliably wiped.** Python and JavaScript strings cannot be securely zeroed. Passwords, unlocked keys and decrypted content can remain in memory or swap. Lock the key store and quit CIPHER when you are done.
@@ -34,5 +35,13 @@ This is an honest list of what CIPHER does **not** do, or does only partially.
 - **One key store per data directory.** Use `--data-dir` for separate profiles.
 - **No folder encryption.** Zip a folder first.
 - **Requires a modern browser** with JavaScript (current Chrome, Edge, Firefox or Safari). Automated browser tests run only in Chromium. Firefox and Safari were not tested.
-- **No native window.** The interface runs in your browser. The PyInstaller bundle is experimental, tested only on Linux, not code-signed, and still opens a terminal window.
-- **Windows scripts (`setup.bat`, `start.bat`) were written but not executed** in the development environment, which was Linux.
+- **No native window.** The interface runs in your default browser. On Windows and Linux a console window shows the launch link, and closing it stops CIPHER. On macOS there is no window or Dock icon; use **Quit CIPHER** in the sidebar.
+
+## Platforms and packages
+- **Testing was done on GitHub-hosted virtual machines only:** Windows Server 2022 and 2025 (the same Windows 10/11 code base, but server editions), macOS 15 on Apple silicon and on Intel, and Ubuntu 24.04. **Consumer Windows 10 and Windows 11, physical Macs and other macOS versions were not tested.** Windows 10 reached end of support in October 2025; CIPHER is expected to run on it, but this was not tested.
+- **Minimum macOS 11** is declared in the app. Only macOS 15 was tested.
+- **No paid code signing and no notarization.** Windows SmartScreen shows "Windows protected your PC", and macOS Gatekeeper says the app "cannot be opened" or is from an unidentified developer. [INSTALLATION.md](INSTALLATION.md) shows how to verify the SHA-256 checksum and open it anyway. The macOS app carries an ad-hoc signature only.
+- **Separate Apple silicon and Intel builds**; no universal binary. The Intel build was not tested under Rosetta.
+- **No automatic updates.** Download the new version and install it over the old one. Your data folder is kept.
+- **Windows on ARM** and 32-bit Windows have no native build.
+- **Builds are not reproducible** bit for bit.

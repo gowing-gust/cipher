@@ -2,7 +2,8 @@
 
 Raw keys never leave the backend through these endpoints except in two cases
 the user explicitly asks for: a one-time generated key (`store: false`), which
-is shown once and saved nowhere, and a password-encrypted `.cipherkey` backup.
+is shown once and saved nowhere, and password-encrypted `.cipherkey` backups
+(one key, or the whole key store).
 """
 
 from __future__ import annotations
@@ -20,11 +21,13 @@ from .schemas import (
     GenerateKeyRequest,
     ImportKeyRequest,
     PasswordRequest,
+    RotateKeyRequest,
     UpdateKeyRequest,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["keys"])
 MAX_KEYFILE_BYTES = 64 * 1024
+MAX_BACKUP_BYTES = 2 * 1024 * 1024  # 500 keys with labels/descriptions fit easily
 KeyId = Path(pattern=KEY_ID_PATTERN, description="16-character key identifier")
 
 
@@ -62,6 +65,25 @@ def keystore_password(req: ChangePasswordRequest, ctx: Ctx) -> dict[str, Any]:
     ctx.keystore.change_password(req.current_password, req.new_password)
     ctx.activity.add(op="keystore_password", status="ok")
     return ok(ctx.keystore.status())
+
+
+@router.post("/keystore/backup", summary="Download a password-protected backup of every key")
+def keystore_backup(req: PasswordRequest, ctx: Ctx) -> Response:
+    blob = ctx.keystore.export_backup(req.password)
+    ctx.activity.add(op="keystore_backup", status="ok")
+    return Response(blob, media_type="application/octet-stream", headers={
+        "Content-Disposition": 'attachment; filename="cipher-keystore-backup.cipherkey"', "Cache-Control": "no-store"})
+
+
+@router.post("/keystore/restore", summary="Restore keys from a .cipherkey backup (merges, never overwrites)")
+def keystore_restore(ctx: Ctx, file: UploadFile = File(...),  # noqa: B008
+                     password: str = Form(..., max_length=1024)) -> dict[str, Any]:
+    blob = file.file.read(MAX_BACKUP_BYTES + 1)
+    if len(blob) > MAX_BACKUP_BYTES:
+        raise ce.FormatError("That file is too large to be a CIPHER key backup.")
+    res = ctx.keystore.restore_backup(blob, password)
+    ctx.activity.add(op="keystore_restore", status="ok", detail=f"{len(res['restored'])} restored")
+    return ok(res)
 
 
 @router.get("/keys", summary="List stored keys (metadata only)")
@@ -118,6 +140,14 @@ def keys_export(req: PasswordRequest, ctx: Ctx, kid: str = KeyId) -> Response:
     ctx.activity.add(op="key_export", status="ok", key_id=kid)
     return Response(blob, media_type="application/octet-stream", headers={
         "Content-Disposition": f'attachment; filename="cipher-key-{kid}.cipherkey"', "Cache-Control": "no-store"})
+
+
+@router.post("/keys/{kid}/rotate", summary="Replace a key with a new one and retire the old key")
+def keys_rotate(req: RotateKeyRequest, ctx: Ctx, kid: str = KeyId) -> dict[str, Any]:
+    """The retired key can still decrypt; it is refused for new encryption."""
+    res = ctx.keystore.rotate(kid, req.label)
+    ctx.activity.add(op="key_rotate", status="ok", key_id=kid, detail=f"replaced by {res['new']['id']}")
+    return ok(res)
 
 
 @router.patch("/keys/{kid}", summary="Change a key's label or description")

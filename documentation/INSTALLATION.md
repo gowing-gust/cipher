@@ -1,8 +1,78 @@
 # Installing CIPHER
 
-CIPHER runs on Windows, macOS and Linux. It needs **Python 3.11 or newer** and a current web browser (Chrome, Edge, Firefox or Safari). It never needs administrator or root rights. In fact, it refuses to run as root unless you pass `--allow-root`.
+CIPHER can be installed in two ways:
 
-## Quick install (recommended)
+- **Desktop package (recommended):** a Windows installer or a macOS disk image. Python is included, so nothing else is needed.
+- **From source:** needs **Python 3.11 or newer**. Works on Windows, macOS and Linux.
+
+Either way, CIPHER uses your normal web browser (Chrome, Edge, Firefox or Safari) as its window. It **never needs administrator or root rights** and refuses to run as root unless you pass `--allow-root`. After installation it works **fully offline**: it makes no network connections, has no telemetry and no update check.
+
+## Desktop packages
+
+Download the file for your system from the project's GitHub **Releases** page, together with `SHA256SUMS.txt`.
+
+| System | File |
+|---|---|
+| Windows 10 / 11, 64-bit | `CIPHER-2.1.0-windows-x64-setup.exe` (or the portable `cipher-2.1.0-windows-x64.zip`) |
+| macOS 11+ on Apple silicon (M1 or later) | `CIPHER-2.1.0-macos-arm64.dmg` |
+| macOS 11+ on Intel | `CIPHER-2.1.0-macos-x64.dmg` |
+| Linux x86-64 | `cipher-2.1.0-linux-x64.zip` |
+
+These packages were built and tested on GitHub-hosted virtual machines: Windows Server 2022/2025, macOS 15 (arm64 and Intel) and Ubuntu 24.04. See [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) for the results and [LIMITATIONS.md](LIMITATIONS.md) for what was not tested.
+
+### Check the download first
+
+The packages have **no paid code-signing certificate**, so your system cannot vouch for them. Comparing the checksum shows the file is the one that was published.
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\CIPHER-2.1.0-windows-x64-setup.exe -Algorithm SHA256
+```
+```sh
+# macOS / Linux
+shasum -a 256 CIPHER-2.1.0-macos-arm64.dmg
+```
+
+The result must match the line for that file in `SHA256SUMS.txt`.
+
+### Windows
+
+1. Run `CIPHER-2.1.0-windows-x64-setup.exe`. If **"Windows protected your PC"** (SmartScreen) appears, click **More info**, then **Run anyway**. Do this only after the checksum matched.
+2. The installer runs **for your user account only** and does not ask for administrator rights. It installs to `%LOCALAPPDATA%\Programs\CIPHER` and adds a Start-menu entry, plus a desktop shortcut if you choose one.
+3. Start **CIPHER** from the Start menu. A console window shows the launch link, and your browser opens CIPHER. **Closing the console window stops CIPHER.** You can also use **Quit CIPHER** in the sidebar.
+4. If Windows Firewall asks about network access, you can choose **Cancel**. CIPHER listens only on 127.0.0.1, which the firewall does not block.
+
+Portable alternative: unzip `cipher-2.1.0-windows-x64.zip` and run `cipher\cipher.exe`.
+
+**Uninstall:** go to Settings → Apps → Installed apps → CIPHER → Uninstall. Uninstalling **keeps your data** in `%APPDATA%\CIPHER` (key store, settings, output), so you cannot lose keys by accident. Delete that folder yourself if you want it gone, but **back up your keys first**.
+
+### macOS
+
+1. Open the `.dmg` and drag **CIPHER** onto **Applications**.
+2. The first time, macOS Gatekeeper refuses to open it because it is not notarized ("Apple could not verify…"). After checking the checksum:
+   - **macOS 15 and later:** try to open CIPHER once and close the message. Then go to System Settings → **Privacy & Security**, scroll down, click **Open Anyway** next to the CIPHER message, and confirm.
+   - **macOS 11–14:** Control-click CIPHER in Applications, choose **Open**, then **Open** again.
+3. CIPHER opens in your default browser. It has **no Dock icon or window of its own**. To stop it, click **Quit CIPHER** in the sidebar.
+
+If CIPHER cannot start (for example, because the port is busy), it shows a macOS dialog explaining why.
+
+**Uninstall:** drag CIPHER from Applications to the Trash. Your data stays in `~/Library/Application Support/CIPHER` until you delete it.
+
+### Linux
+
+Unzip `cipher-2.1.0-linux-x64.zip` and run `cipher/cipher` from a terminal.
+
+### Where a packaged CIPHER keeps data
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\CIPHER` |
+| macOS | `~/Library/Application Support/CIPHER` |
+| Linux | `$XDG_DATA_HOME/cipher` or `~/.local/share/cipher` |
+
+To use another folder, start CIPHER with `--data-dir PATH`. Updating means installing the new version over the old one; the data folder is kept.
+
+## Install from source
 
 1. Install Python 3.11+ from <https://www.python.org/downloads/>. On Windows, tick **"Add python.exe to PATH"**.
 2. Download or clone CIPHER and open a terminal in its folder.
@@ -68,27 +138,9 @@ Edit `cipher.toml`; you never need to edit source code. Options can also be set 
 
 All of these are created with owner-only permissions (0700/0600 on macOS and Linux).
 
-## Standalone desktop package (experimental)
+## Building the packages yourself
 
-A PyInstaller build script is included, and it was tested on Linux x86-64:
-
-```sh
-./setup.sh
-.venv/bin/python -m pip install pyinstaller
-.venv/bin/python packaging/build_desktop.py
-packaging/dist/cipher/cipher          # run the bundle
-```
-
-The bundle (about 61 MB) includes Python and all dependencies, so no Python installation is needed on the target machine. A packaged CIPHER keeps its data in your user folder:
-- `~/.local/share/cipher` on Linux,
-- `~/Library/Application Support/CIPHER` on macOS,
-- `%APPDATA%\CIPHER` on Windows.
-
-Limitations:
-- The bundle must be built on each target operating system; there is no cross-compilation.
-- It is **not code-signed**, so macOS Gatekeeper and Windows SmartScreen will warn about it.
-- It opens a terminal window that shows the launch link. There is no native window.
-- Only the Linux build has been tested.
+See [BUILDING.md](BUILDING.md).
 
 ## Development setup
 
@@ -102,6 +154,6 @@ Limitations:
 ./start.sh --dev                       # auto-reload while editing
 ```
 
-## Uninstalling
+## Uninstalling a source install
 
 Stop CIPHER and delete its folder. **Back up `data/keystore.cipher` and any keys you need before you delete it.**

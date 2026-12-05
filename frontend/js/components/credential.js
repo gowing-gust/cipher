@@ -1,6 +1,6 @@
 // Credential picker shared by all encrypt/decrypt pages.
 // Makes the difference explicit between:
-//   * Password   – something you remember; CIPHER derives the key from it (PBKDF2).
+//   * Password   – something you remember; CIPHER derives the key from it (Argon2id; PBKDF2 for CIPHER 2.0 data).
 //   * Stored key – a random 256-bit key kept in your password-protected key store.
 //   * Raw key    – a random 256-bit key you paste in; used once, never stored.
 // No key material is generated or processed here: one-time keys come from the backend.
@@ -152,7 +152,7 @@ export function createCredential(container, { purpose, onChange } = {}) {
       $("[data-gen-out]", container).innerHTML = `<div class="notice warn">${icon("alert")}<div class="notice-body">
         <strong>Copy this key now and keep it somewhere safe.</strong>${esc(k.warning)}
         <div class="btn-row"><button class="btn btn-sm" type="button" data-copy-key>${icon("copy")}Copy key</button>
-        <span class="hint">Key ID <span class="key-id">${esc(k.key_id)}</span>. Tip: to keep keys safely, use the Key manager instead.</span></div></div></div>`;
+        <span class="hint">Key ID <span class="key-id">${esc(k.key_id)}</span>. Tip: to keep keys safely, use Key management instead.</span></div></div></div>`;
       $("[data-copy-key]", container).addEventListener("click", () => copyText(raw.value, "Key"));
     } catch (e) { toast("danger", "Could not generate a key", e.message); }
   }));
@@ -163,20 +163,23 @@ export function createCredential(container, { purpose, onChange } = {}) {
       const ks = state.keystore || await refreshKeystore();
       if (!ks.exists || !ks.unlocked) {
         keyBody.innerHTML = `<div class="notice info">${icon("key")}<div class="notice-body"><strong>${ks.exists ? "Your key store is locked" : "You have no key store yet"}</strong>
-          ${ks.exists ? "Unlock it to use a stored key." : "Create one in the Key manager to generate and keep keys safely."}
-          <div class="btn-row"><a class="btn btn-sm" href="#/keys">${icon("key")}Open Key manager</a></div></div></div>`;
+          ${ks.exists ? "Unlock it to use a stored key." : "Create one in Key management to generate and keep keys safely."}
+          <div class="btn-row"><a class="btn btn-sm" href="#/keys">${icon("key")}Open Key management</a></div></div></div>`;
         return;
       }
-      const { keys } = await get("/api/v1/keys");
+      const all = (await get("/api/v1/keys")).keys;
+      // Retired keys (replaced by key rotation) can only decrypt; the engine refuses them for encryption.
+      const keys = enc ? all.filter((k) => k.status !== "retired") : all;
       if (!keys.length) {
-        keyBody.innerHTML = `<div class="notice info">${icon("key")}<div class="notice-body"><strong>No keys yet</strong>Generate or import one in the Key manager.
-          <div class="btn-row"><a class="btn btn-sm" href="#/keys">Open Key manager</a></div></div></div>`;
+        keyBody.innerHTML = `<div class="notice info">${icon("key")}<div class="notice-body"><strong>${all.length ? "No active keys" : "No keys yet"}</strong>${all.length ? "All stored keys are retired and can only decrypt. Generate a new key in Key management." : "Generate or import one in Key management."}
+          <div class="btn-row"><a class="btn btn-sm" href="#/keys">Open Key management</a></div></div></div>`;
         return;
       }
       const want = expected?.key_id;
       keyBody.innerHTML = `<div class="field"><label class="label" for="${id}-kid">Key</label>
-        <select class="select" id="${id}-kid">${keys.map((k) => `<option value="${esc(k.id)}" ${k.id === want ? "selected" : ""}>${esc(k.label)} (${esc(k.id)})</option>`).join("")}</select>
-        <div class="hint" data-key-match></div></div>`;
+        <select class="select" id="${id}-kid">${keys.map((k) => `<option value="${esc(k.id)}" ${k.id === want ? "selected" : ""}>${esc(k.label)} (${esc(k.id)})${k.status === "retired" ? " — retired" : ""}</option>`).join("")}</select>
+        <div class="hint" data-key-match></div>
+        ${enc && all.length > keys.length ? `<div class="hint">${all.length - keys.length} retired key(s) are hidden: retired keys can only decrypt.</div>` : ""}</div>`;
       const sel = $(`#${id}-kid`, container);
       const check = () => {
         const m = $("[data-key-match]", container);
@@ -206,7 +209,7 @@ export function createCredential(container, { purpose, onChange } = {}) {
       }
       if (mode === "key") {
         const sel = $(`#${id}-kid`, container);
-        if (!sel || !sel.value) throw new Error("Select a stored key (unlock or create your key store in the Key manager).");
+        if (!sel || !sel.value) throw new Error("Select a stored key (unlock or create your key store in Key management).");
         return { mode, key_id: sel.value };
       }
       if (!raw.value.trim()) throw new Error("Enter the 256-bit key.");

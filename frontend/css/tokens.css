@@ -33,6 +33,20 @@
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, .12);
   --info: #60a5fa;
+  --ok-text: #a7f3d0; --ok-line: rgba(52, 211, 153, .32);
+  --warn-text: #fde68a; --warn-line: rgba(251, 191, 36, .32);
+  --danger-text: #fecaca; --danger-line: rgba(248, 113, 113, .38); --danger-hover: rgba(248, 113, 113, .22);
+  --error-text: #fca5a5;
+  --banner-bg: #3b1420; --banner-text: #fde2e2;
+
+  /* Controls and wells */
+  --strong: #ffffff;
+  --btn-hover: #243356;
+  --placeholder: #75819c;
+  --switch-knob: #c9d2e6;
+  --well: #0a1122;
+  --tooltip-bg: #0b1020;
+  --overlay: rgba(4, 7, 15, .72);
 
   /* Shape and depth */
   --radius: 14px;
@@ -63,6 +77,39 @@
   --t-med: .28s;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
+
+/* Light theme. Text colours keep at least 4.5:1 contrast on --bg and --surface. */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5fa; --bg-2: #eef1f8;
+  --surface: #ffffff; --surface-2: #f6f8fc; --surface-3: #e9eef8;
+  --charcoal: #eef1f6;
+  --border: #d5dcea; --border-2: #bcc6da;
+  --text: #121a2e;       /* 16:1 on --surface */
+  --text-2: #33405c;     /* 10:1 */
+  --muted: #56617a;      /* 6.1:1 */
+  --nav-label: #56617a;
+  --accent-text: #2456c7;
+  --accent-soft: rgba(79, 140, 255, .12);
+  --ok: #0f8a5f; --ok-soft: rgba(16, 150, 100, .10); --ok-text: #0b6b49; --ok-line: rgba(16, 150, 100, .35);
+  --warn: #b26a00; --warn-soft: rgba(217, 140, 0, .12); --warn-text: #7a4a00; --warn-line: rgba(217, 140, 0, .4);
+  --danger: #c62828; --danger-soft: rgba(220, 38, 38, .08); --danger-text: #a11d1d; --danger-line: rgba(220, 38, 38, .38);
+  --danger-hover: rgba(220, 38, 38, .15);
+  --error-text: #b42318;
+  --info: #1d63d8;
+  --banner-bg: #fde8e8; --banner-text: #7f1d1d;
+  --strong: #0a1122;
+  --btn-hover: #e3e9f5;
+  --placeholder: #6b7590;
+  --switch-knob: #ffffff;
+  --well: #f1f4fa;
+  --tooltip-bg: #ffffff;
+  --overlay: rgba(20, 28, 48, .45);
+  --shadow: 0 10px 30px -14px rgba(20, 30, 60, .25);
+  --shadow-lg: 0 24px 60px -20px rgba(20, 30, 60, .35);
+}
+[data-theme="light"][data-accent="violet"] { --accent-text: #6d28d9; }
+[data-theme="light"][data-accent="aurora"] { --accent-text: #0e7490; }
 
 [data-accent="violet"] {
   --accent: #8b5cf6; --accent-2: #c084fc; --accent-strong: #7c3aed; --accent-text: #d1bcff;

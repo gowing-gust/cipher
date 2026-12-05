@@ -58,8 +58,8 @@ const EXPLAIN = {
     tips: ["Open the Key manager and unlock it with your key store password, then try again."] },
   too_many_attempts: { title: "Too many wrong attempts", tips: ["Wait a few seconds before trying again."] },
   key_not_found: { title: "That key is not in your key store", tips: ["Import the key or its backup in the Key manager."] },
-  insufficient_storage: { title: "Not enough disk space", tips: ["Free some space or choose another output folder in Settings. No output was kept."] },
-  permission_denied: { title: "Permission denied", tips: ["CIPHER cannot write to that folder. Choose another output folder in Settings."] },
+  insufficient_storage: { title: "Not enough disk space", tips: ["Free some space or choose another output folder in Application settings. No output was kept."] },
+  permission_denied: { title: "Permission denied", tips: ["CIPHER cannot write to that folder. Choose another output folder in Application settings."] },
   payload_too_large: { title: "Too large", tips: ["The size limit can be raised in cipher.toml (see Installation guide)."] },
   offline: { title: "The CIPHER engine is not running", tips: ["Start CIPHER again (start.sh / start.bat) and reload this page."] },
   cancelled: { title: "Cancelled", tips: ["Nothing was saved."] },
@@ -68,7 +68,7 @@ const EXPLAIN = {
   job_not_found: { title: "That operation has expired", tips: ["Results are kept for a limited time. Run the operation again."] },
   invalid_request: { title: "Some information is missing or invalid", tips: [] },
   unauthorized: { title: "This browser session is not authorised", tips: ["Open the link printed in the terminal when CIPHER started."] },
-  internal_error: { title: "An unexpected error occurred", tips: ["No output was produced. Details are in the CIPHER log file (see Settings → About)."] },
+  internal_error: { title: "An unexpected error occurred", tips: ["No output was produced. Details are in the CIPHER log file (see About &amp; documentation)."] },
 };
 
 export function explain(err) {
