@@ -40,6 +40,17 @@ jobs:
         with:
           python-version: "3.13"
 
+      # cryptography 51.0.0 publishes no Intel macOS wheel, so pip compiles it. Linked against
+      # Homebrew's shared OpenSSL, the packaged app loads a different libssl.3.dylib and fails at
+      # start-up (seen in CI: "Symbol not found: _SSL_get0_group_name"). Link OpenSSL statically.
+      - name: Static OpenSSL for the cryptography source build (macOS Intel)
+        if: matrix.platform == 'macos' && matrix.arch == 'x64'
+        run: |
+          OSSL="$(brew --prefix openssl@3)"
+          test -f "$OSSL/lib/libssl.a" && test -f "$OSSL/lib/libcrypto.a"
+          { echo "OPENSSL_DIR=$OSSL"; echo "OPENSSL_STATIC=1"; echo "PIP_NO_CACHE_DIR=1"; } >> "$GITHUB_ENV"
+          "$OSSL/bin/openssl" version
+
       - name: Platform information
         run: |
           python -c "import platform, sys; print(platform.platform(), platform.machine(), sys.version)"
@@ -113,6 +124,10 @@ jobs:
           codesign --verify --deep --strict --verbose=2 packaging/dist/CIPHER.app
           plutil -p packaging/dist/CIPHER.app/Contents/Info.plist | grep -E "CFBundleShortVersionString|LSMinimumSystemVersion|LSUIElement"
           lipo -archs "$EXE"
+          # The cryptography extension must not depend on a shared libssl/libcrypto (see above).
+          RUST_SO=$(find packaging/dist/CIPHER.app -name "_rust*.so" | head -1)
+          otool -L "$RUST_SO" | tee reports/otool-cryptography.txt
+          if grep -Eq "libssl|libcrypto" reports/otool-cryptography.txt; then echo "cryptography links a shared OpenSSL"; exit 1; fi
 
       - name: Smoke test (built package)
         run: |

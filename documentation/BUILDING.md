@@ -23,6 +23,14 @@ python3 packaging/smoke_test.py packaging/dist/CIPHER.app/Contents/MacOS/CIPHER 
 
 **Build with Python 3.11–3.14.** CI builds with Python 3.13. On Windows with Python 3.15, pip installs `cryptography`'s new `abi3.abi3t` wheel, and PyInstaller 6.22 cannot resolve its `python3t.dll` dependency. The resulting executable then fails at start-up with "DLL load failed while importing _rust". CI found this, and `smoke_test.py` catches it. Running CIPHER **from source** on Python 3.15 is not affected.
 
+**macOS Intel: link OpenSSL statically.** `cryptography` 51.0.0 publishes no Intel macOS wheel, so pip compiles it from source (this needs a Rust toolchain). By default the build links Homebrew's shared OpenSSL. PyInstaller then bundles another `libssl.3.dylib`, and the app fails at start-up with `Symbol not found: _SSL_get0_group_name`. CI found this. Before you create `.buildenv`, set:
+
+```bash
+export OPENSSL_DIR="$(brew --prefix openssl@3)" OPENSSL_STATIC=1 PIP_NO_CACHE_DIR=1
+```
+
+CI then checks with `otool -L` that the bundled `_rust` extension does not link a shared libssl or libcrypto.
+
 `build_desktop.py` bundles:
 
 - `run.py` and the `backend` package (with every `uvicorn` submodule and `multipart`)
