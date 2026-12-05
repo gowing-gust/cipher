@@ -56,7 +56,7 @@ Each encryption creates a fresh random salt, and therefore a fresh per-container
 - A strict Content-Security-Policy is set: `default-src 'self'`, no inline scripts or styles, no `eval`, `frame-ancestors 'none'`, `form-action 'none'`. CIPHER also sends `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, COOP and CORP `same-origin`, and a restrictive `Permissions-Policy`. API responses use `Cache-Control: no-store`. A browser test checks that the UI works under the real CSP.
 - **Size limits.** JSON bodies are limited to 64 MiB and uploads to 16 GiB by default. Oversized requests get HTTP 413 before they are fully read.
 - No external fonts, scripts, CDNs or telemetry are used, and CIPHER works offline.
-- CIPHER refuses to run as root unless you pass `--allow-root`. It sets `umask 077`. Private data folders are mode 0700 and files are mode 0600. A user-chosen output folder keeps its existing permissions.
+- CIPHER refuses to run as root unless you pass `--allow-root`. It sets `umask 077`. Private data folders are mode 0700 and files are mode 0600. A user-chosen output folder keeps its existing permissions. **On Windows** there are no POSIX mode bits. The data folder `%APPDATA%\CIPHER` is protected by the user profile's default access control list, which gives access to your account, SYSTEM and administrators, but not to other standard users. CIPHER does not set its own ACLs, and the permission tests are skipped on Windows (see TESTING.md).
 
 ## Filesystem safety
 

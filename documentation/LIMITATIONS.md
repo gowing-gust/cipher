@@ -21,6 +21,7 @@ This is an honest list of what CIPHER does **not** do, or does only partially.
 - **Secrets in memory cannot be reliably wiped.** Python and JavaScript strings cannot be securely zeroed. Passwords, unlocked keys and decrypted content can remain in memory or swap. Lock the key store and quit CIPHER when you are done.
 - **No secure deletion.** Originals are never touched, and CIPHER does not shred them. Temporary uploads and results are deleted with an ordinary unlink, not overwritten. On SSDs and copy-on-write file systems, deleted data may still be recoverable. Use full-disk encryption as well.
 - **Browser artefacts.** Downloads appear in browser history. Copied text stays in the clipboard (CIPHER does not clear it), and clipboard managers may keep it. The launch link with the session token may be stored in browser history; it is useless after CIPHER restarts.
+- **Windows file permissions** come from the user profile's access control list. CIPHER does not tighten them itself, so administrators on that PC can read the key store file, which is still encrypted.
 - **Plain HTTP on loopback.** Browser–server traffic never leaves the machine, but it is not TLS-encrypted.
 - **Browser extensions** that can read `127.0.0.1` pages can read decrypted text shown in the UI.
 

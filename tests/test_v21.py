@@ -386,3 +386,32 @@ def test_interrupted_upload_leaves_no_partial_file(client):
     assert set(uploads_dir.iterdir()) == before  # no .part file left behind
     assert not any(m.get("status") == 201 for m in sent if m["type"] == "http.response.start")
     assert data_of(client.get("/api/v1/jobs"))["jobs"] == []
+
+
+@pytest.mark.parametrize("dest", ["folder", "download"])
+def test_failure_is_published_only_after_partial_output_is_removed(client, monkeypatch, dest):
+    """Found on Windows CI: a client polling the job could see "failed" while the .part file still existed.
+
+    The outcome is now recorded (activity) and published (job.state) only after clean-up.
+    """
+    from backend.services import jobs as jobs_mod
+
+    def failing(src, dst, secret, **kw):
+        dst.write(b"partial ciphertext")
+        raise ce.CipherError("simulated failure")
+    monkeypatch.setattr(jobs_mod.ce, "encrypt_stream", failing)
+    seen = []
+    manager = client.ctx.jobs
+    original = manager.on_finish
+
+    def observe(job, state):
+        out = client.data_dir / "output"
+        parts = [p.name for d in (out, manager.work_dir) if d.exists() for p in d.iterdir()
+                 if p.name.startswith(".cipher-part-")]
+        seen.append((state, job.state, parts))
+        original(job, state)
+    monkeypatch.setattr(manager, "on_finish", observe)
+    job = run_job(client, "encrypt", b"x" * 5000, destination=dest)
+    assert job["state"] == "failed"
+    assert seen == [("failed", "running", [])]  # recorded before publication, with nothing left behind
+    assert data_of(client.get("/api/v1/activity"))["entries"][0]["status"] == "failed"

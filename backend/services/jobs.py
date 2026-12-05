@@ -192,7 +192,7 @@ class JobManager:
         self.work_dir = ensure_private_dir(work_dir)
         self.uploads = uploads
         self.result_ttl = result_ttl_seconds
-        self.on_finish = on_finish  # callback(job) for the activity log
+        self.on_finish = on_finish  # callback(job, final_state) for the activity log
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="cipher-job")
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
@@ -343,6 +343,8 @@ class JobManager:
             self._deliver(job, part, name, opts, extra)
             part = None
         except BaseException as e:  # noqa: BLE001 - every failure must be reported, never swallowed
+            unlink_quiet(part)  # remove partial output BEFORE the failure becomes visible to clients
+            part = None
             info = classify(e)
             if info.unexpected:
                 log_unexpected(e, f"{job.kind} job")
@@ -409,13 +411,20 @@ class JobManager:
         return name
 
     def _finish(self, job: Job, state: str, error: ErrorInfo | None = None) -> None:
-        job.state, job.error, job.finished = state, error, time.time()
+        """Record the outcome, then publish the final state last.
+
+        Clients poll `job.state`; setting it only after clean-up and the activity record
+        means a client never sees "failed" while partial output still exists, nor
+        "succeeded" before the activity entry is written.
+        """
+        job.error, job.finished = error, time.time()
         if state != "succeeded":
             job.result = None
         log.info("job %s %s %s in %.2fs (%d bytes)", job.kind, job.mode, state,
                  job.finished - (job.started or job.created), job.done)
         if self.on_finish:
             try:
-                self.on_finish(job)
+                self.on_finish(job, state)
             except Exception as e:  # noqa: BLE001 - activity logging must never break a job
                 log_unexpected(e, "activity log")
+        job.state = state

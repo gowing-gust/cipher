@@ -2,7 +2,7 @@
 import pytest
 
 from backend.core import engine as ce
-from conftest import PW, cred, data_of, error_of, make_client, run_job
+from conftest import PW, cred, data_of, error_of, make_client, posix_permissions, run_job
 
 # ---------------- security plumbing ---------------------------------------- #
 
@@ -332,6 +332,7 @@ def test_settings_roundtrip_and_persistence(client, tmp_path):
     assert s.accent == "violet" and s.reduce_motion and s.onboarding_completed
 
 
+@posix_permissions
 def test_output_dir_permissions_are_not_changed(client, tmp_path):
     """Audit defect D3: a user-chosen folder must keep its permissions."""
     import os
@@ -345,6 +346,7 @@ def test_output_dir_permissions_are_not_changed(client, tmp_path):
     assert stat.S_IMODE(folder.stat().st_mode) == 0o755
 
 
+@posix_permissions
 def test_read_only_output_dir_is_rejected(client, tmp_path):
     import os
     folder = tmp_path / "ro"

@@ -8,6 +8,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.core import engine as ce  # noqa: E402
 
+# Windows has no POSIX permission bits: os.chmod only toggles the read-only flag and
+# st_mode always reports 0o666/0o777. There, CIPHER's data folder (%APPDATA%\CIPHER)
+# is protected by the user profile's ACL instead (see SECURITY.md). Tests that assert
+# mode bits are therefore meaningful only on macOS and Linux.
+posix_permissions = pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX permission bits do not exist on Windows (ACL-based)")
+
 FAST = 100_000  # minimum accepted iteration count; keeps the suite fast
 PW = "a strong password"
 

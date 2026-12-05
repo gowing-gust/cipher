@@ -89,8 +89,8 @@ def create_app(data_dir: Path | str | None = None, frontend_dir: Path | str | No
         remove_stale_parts(settings.output_dir())
     uploads = UploadStore(tmp_dir / "uploads", cfg.upload_ttl_minutes * 60, cfg.max_upload_bytes)
 
-    def record(job: Job) -> None:
-        activity.add(op=f"file_{job.kind}", status="ok" if job.state == "succeeded" else job.state,
+    def record(job: Job, state: str) -> None:
+        activity.add(op=f"file_{job.kind}", status="ok" if state == "succeeded" else state,
                      mode=job.mode, bytes=job.done or None,
                      detail=job.error.code if job.error else job.destination,
                      duration_ms=int(((job.finished or 0) - (job.started or job.created)) * 1000))

@@ -2,6 +2,7 @@
 import errno
 import logging
 import os
+import sys
 
 import pytest
 
@@ -82,7 +83,9 @@ def test_check_free_space(tmp_path, monkeypatch):
 def test_atomic_write_is_private(tmp_path):
     p = tmp_path / "state" / "s.json"
     fileops.atomic_write(p, b"{}")
-    assert p.read_bytes() == b"{}" and (p.stat().st_mode & 0o077) == 0
+    assert p.read_bytes() == b"{}"
+    if sys.platform != "win32":  # see conftest.posix_permissions
+        assert (p.stat().st_mode & 0o077) == 0
     assert [x.name for x in p.parent.iterdir()] == ["s.json"]
 
 
@@ -155,7 +158,8 @@ def test_log_file_written_and_redacted(tmp_path):
         h.flush()
     text = path.read_text()
     assert "[redacted-hex]" in text and "f" * 64 not in text
-    assert (path.parent.stat().st_mode & 0o077) == 0
+    if sys.platform != "win32":  # see conftest.posix_permissions
+        assert (path.parent.stat().st_mode & 0o077) == 0
     f = RedactingFilter()
     rec = logging.LogRecord("cipher", logging.INFO, __file__, 1, "key=%s", ("abc",), None)
     f.filter(rec)

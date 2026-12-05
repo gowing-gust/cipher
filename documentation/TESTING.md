@@ -44,7 +44,7 @@ pip-audit -r requirements.lock
 | Truncated files | `test_engine.py` → `test_truncation_detected`, `test_truncation_at_exact_chunk_boundary`, `test_header_only_no_ciphertext`; `test_files.py` → `test_truncated_file`; `packaging/smoke_test.py` |
 | Empty files | `test_engine.py` → `test_empty_bytes`, `test_unicode_and_empty_text`; `test_engine_v2.py` → `test_metadata_with_empty_payload` |
 | Large files | `test_engine.py` → `test_large_file_streaming`, `test_large_text_input`; `test_files.py` → `test_large_file`; `scripts/benchmark.py` (manual, up to GiB sizes) |
-| Interrupted operations | `test_engine_v2.py` → `test_cancel_during_encrypt`, `test_cancel_during_decrypt`; `test_files.py` → `test_cancel_running_job`, `test_crash_leftovers_cleaned_on_start`, `test_job_reports_disk_full_during_write`; `test_v21.py` → `test_interrupted_upload_leaves_no_partial_file` (client disconnects mid-upload); `test_api.py` → `test_oversized_streamed_body_rejected` |
+| Interrupted operations | `test_engine_v2.py` → `test_cancel_during_encrypt`, `test_cancel_during_decrypt`; `test_files.py` → `test_cancel_running_job`, `test_crash_leftovers_cleaned_on_start`, `test_job_reports_disk_full_during_write`; `test_v21.py` → `test_interrupted_upload_leaves_no_partial_file` (client disconnects mid-upload), `test_failure_is_published_only_after_partial_output_is_removed` (a regression found on Windows CI); `test_api.py` → `test_oversized_streamed_body_rejected` |
 | Nonce management | `test_engine.py` → `test_multiple_encryptions_unique` (fresh salt and nonce prefix every time), `test_chunk_reordering_detected` (counter binding) |
 | Key handling | `test_api.py` → `test_keystore_lifecycle`, `test_onetime_key_generation_is_not_stored`, `test_unlock_backoff_after_repeated_failures`, `test_no_secrets_on_disk`, `test_keystore_file_cannot_be_decrypted_as_a_file`; `test_v21.py` → rotation, rollback, backup and restore tests; `test_engine_v2.py` → `test_key_material_refused_by_user_decryption` |
 | Invalid input | `test_api.py` → `test_invalid_requests_rejected_without_echo`, `test_malformed_json`, `test_oversized_json_rejected_by_content_length`, `test_garbage_token`; `test_engine.py` → `test_password_validation`, `test_key_size_enforced`, `test_invalid_tokens`; `test_v21.py` → `test_weak_or_unknown_encrypt_parameters_refused` |
@@ -66,5 +66,6 @@ pip-audit -r requirements.lock
 
 - Firefox and Safari: browser tests run only in Chromium.
 - Consumer Windows 10/11 and physical Macs: CI uses GitHub-hosted Windows Server and macOS virtual machines (see [LIMITATIONS.md](LIMITATIONS.md)).
+- POSIX permission checks (`conftest.posix_permissions`, plus two mode assertions in `test_infrastructure.py`) are skipped on Windows, which has no mode bits. The Windows data folder relies on the user profile's ACL, which no test checks.
 - Side-channel resistance, memory wiping and secure deletion: not testable in this way, and not claimed.
 - Independent review: the tests were written by the same authors as the code.
