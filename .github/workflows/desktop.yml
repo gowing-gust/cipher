@@ -56,8 +56,10 @@ jobs:
 
       - name: Locate the virtual environment
         run: |
-          if [ "${{ matrix.platform }}" = windows ]; then echo "VPY=$PWD/.venv/Scripts/python.exe" >> "$GITHUB_ENV"
-          else echo "VPY=$PWD/.venv/bin/python" >> "$GITHUB_ENV"; fi
+          # On Windows, use a native path (C:/...) so that Python and the packaged executable understand it.
+          if [ "${{ matrix.platform }}" = windows ]; then ROOT="$(cygpath -m "$PWD")"; echo "VPY=$ROOT/.venv/Scripts/python.exe" >> "$GITHUB_ENV"
+          else ROOT="$PWD"; echo "VPY=$ROOT/.venv/bin/python" >> "$GITHUB_ENV"; fi
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - name: Install test tools
         run: |
@@ -67,7 +69,8 @@ jobs:
 
       # ---- 2. automated tests and static checks ----------------------------------
       - name: Test suite (backend + browser)
-        run: "$VPY" -m pytest tests -q -p no:cacheprovider --junitxml=reports/pytest-source.xml
+        run: |
+          "$VPY" -m pytest tests -q -p no:cacheprovider --junitxml=reports/pytest-source.xml
 
       - name: Lint and type check
         if: matrix.platform == 'linux'
@@ -91,9 +94,9 @@ jobs:
       - name: Locate the executable
         run: |
           case "${{ matrix.platform }}" in
-            windows) echo "EXE=$PWD/packaging/dist/cipher/cipher.exe" >> "$GITHUB_ENV" ;;
-            macos)   echo "EXE=$PWD/packaging/dist/CIPHER.app/Contents/MacOS/CIPHER" >> "$GITHUB_ENV" ;;
-            linux)   echo "EXE=$PWD/packaging/dist/cipher/cipher" >> "$GITHUB_ENV" ;;
+            windows) echo "EXE=$ROOT/packaging/dist/cipher/cipher.exe" >> "$GITHUB_ENV" ;;
+            macos)   echo "EXE=$ROOT/packaging/dist/CIPHER.app/Contents/MacOS/CIPHER" >> "$GITHUB_ENV" ;;
+            linux)   echo "EXE=$ROOT/packaging/dist/cipher/cipher" >> "$GITHUB_ENV" ;;
           esac
 
       - name: Verify the macOS bundle
@@ -109,7 +112,8 @@ jobs:
           python packaging/smoke_test.py "$EXE" | tee reports/smoke-built.txt
 
       - name: Browser tests against the packaged executable
-        run: CIPHER_E2E_EXECUTABLE="$EXE" "$VPY" -m pytest tests/e2e -q -p no:cacheprovider --junitxml=reports/pytest-packaged.xml
+        run: |
+          CIPHER_E2E_EXECUTABLE="$EXE" "$VPY" -m pytest tests/e2e -q -p no:cacheprovider --junitxml=reports/pytest-packaged.xml
 
       - name: Offline check (no network namespace)
         if: matrix.platform == 'linux'
