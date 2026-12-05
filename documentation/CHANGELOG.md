@@ -22,9 +22,14 @@ All notable changes to CIPHER. Versions follow semantic versioning. Defect numbe
 - **Windows installer** (Inno Setup, per-user, no administrator rights) and **macOS disk images** for Apple silicon and Intel, plus portable zips. All are built by GitHub Actions on Windows Server 2022 and 2025, macOS 15 arm64 and Intel, and Ubuntu 24.04.
 - `packaging/smoke_test.py` checks a built or installed package through its API: real encryption and decryption, tamper and wrong-password refusal, a 5 MiB file, truncation, Argon2id defaults and bundled docs.
 - The whole browser test suite can run against the packaged executable (`CIPHER_E2E_EXECUTABLE`).
-- Offline checks: no outbound sockets in the backend tests, no external requests from the interface, and package smoke tests in a network namespace with only loopback (Linux) and behind an outbound firewall block (Windows).
+- Offline checks: a test that fails on any non-loopback connection during a full workflow, a static check for network client code, no external requests from the interface, and package smoke tests in a network namespace with only loopback (Linux) and behind an outbound firewall block (Windows).
 - A test confirms that an interrupted upload leaves no partial file.
 - New docs: BUILDING, DEVELOPMENT, TESTING, RELEASE_VERIFICATION and RELEASE_NOTES.
+
+### Defects found by CI and fixed before release
+- A failed job could be reported as failed before its `.part` file was removed and before the activity entry was written (seen on Windows). The failed state is now published last. Regression test: `test_failure_is_published_only_after_partial_output_is_removed`.
+- Windows: `setup.bat`'s `py -3` picked Python 3.15, and the package built from its `abi3.abi3t` cryptography wheel failed at start-up. Packages are now built in a clean `.buildenv` with Python 3.13, and `build_desktop.py` refuses Windows with Python 3.15.
+- macOS Intel: cryptography 51.0.0 has no Intel wheel. Its source build linked a shared OpenSSL that clashed with the bundled one, and the app failed at start-up. OpenSSL is now linked statically, and CI checks the result with `otool -L`.
 
 ### Dependencies
 - `cryptography>=44.0,<52` (for Argon2id). FastAPI now pulls in `opentelemetry-api`. That package is the API only, with no SDK and no exporter, so it cannot send anything. See SECURITY.md, "Dependencies".
