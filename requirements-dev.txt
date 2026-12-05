@@ -1,0 +1,8 @@
+# Development and test tooling (versions used to produce the recorded results).
+-r requirements.lock
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0
+ruff==0.17.6
+mypy==2.4.1
+playwright==1.65.3

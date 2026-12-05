@@ -1,0 +1,77 @@
+/* CIPHER design tokens. Every colour, size and timing used by the interface is defined here.
+   Text colours were chosen for at least 4.5:1 contrast on the darkest surface they appear on. */
+:root {
+  /* Surfaces: dark navy background with charcoal cards */
+  --bg: #0a0f1d;
+  --bg-2: #0c1324;
+  --surface: #121a2e;
+  --surface-2: #172139;
+  --surface-3: #1d2944;
+  --charcoal: #181c26;
+  --border: #243152;
+  --border-2: #2f3f66;
+
+  /* Text */
+  --text: #e8ecf5;        /* 15.6:1 on --bg */
+  --text-2: #bcc5d8;      /* 10.6:1 on --bg */
+  --muted: #94a0bb;       /* 6.6:1 on --bg, 5.9:1 on --surface */
+  --nav-label: #93a0bd;   /* 6.9:1 on the sidebar */
+
+  /* Accents (overridden by [data-accent]) */
+  --accent: #4f8cff;
+  --accent-2: #8b5cf6;
+  --accent-strong: #3a74e8;
+  --accent-text: #a9c4ff;
+  --accent-soft: rgba(79, 140, 255, .14);
+  --grad: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+
+  /* Semantic states */
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, .12);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, .12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, .12);
+  --info: #60a5fa;
+
+  /* Shape and depth */
+  --radius: 14px;
+  --radius-sm: 9px;
+  --radius-xs: 6px;
+  --shadow: 0 10px 30px -12px rgba(0, 0, 0, .65);
+  --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, .8);
+  --focus: 0 0 0 3px rgba(122, 162, 255, .55);
+
+  /* Typography (system fonts only: CIPHER works fully offline) */
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-scale: 1;
+  --fs-base: calc(15px * var(--font-scale));
+  --fs-sm: calc(13px * var(--font-scale));
+  --fs-xs: calc(12px * var(--font-scale));
+  --fs-lg: calc(18px * var(--font-scale));
+  --fs-xl: calc(24px * var(--font-scale));
+  --fs-2xl: calc(30px * var(--font-scale));
+
+  /* Spacing (density-aware) */
+  --gap: 20px;
+  --pad: 22px;
+  --control-h: 42px;
+
+  /* Motion */
+  --t-fast: .15s;
+  --t-med: .28s;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+[data-accent="violet"] {
+  --accent: #8b5cf6; --accent-2: #c084fc; --accent-strong: #7c3aed; --accent-text: #d1bcff;
+  --accent-soft: rgba(139, 92, 246, .16); --focus: 0 0 0 3px rgba(167, 139, 250, .55);
+}
+[data-accent="aurora"] {
+  --accent: #22b8cf; --accent-2: #8b5cf6; --accent-strong: #1495a8; --accent-text: #9ae6f2;
+  --accent-soft: rgba(34, 184, 207, .14); --focus: 0 0 0 3px rgba(103, 232, 249, .5);
+}
+[data-density="compact"] { --gap: 14px; --pad: 16px; --control-h: 36px; }
+[data-reduce-motion="true"] { --t-fast: 0s; --t-med: 0s; }
+@media (prefers-reduced-motion: reduce) { :root { --t-fast: 0s; --t-med: 0s; } }

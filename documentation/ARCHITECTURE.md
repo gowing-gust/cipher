@@ -1,0 +1,91 @@
+# CIPHER Architecture (v2.0)
+
+CIPHER is a single local process. A Python backend owns **all** cryptography, files and state. A browser frontend is purely a user interface: it calls the backend's versioned HTTP API and never performs cryptographic operations itself.
+
+```
+ Browser (UI only)                         Python process, 127.0.0.1 only
+┌───────────────────────┐   HTTP + cookie   ┌──────────────────────────────────────────────┐
+│ frontend/             │ ───────────────▶  │ backend/api/security.py  (ASGI guard)        │
+│  index.html, css/     │   /api/v1/...     │   host allow-list · session cookie · client  │
+│  js/main, router,     │ ◀───────────────  │   header · body-size limits · CSP headers    │
+│  api, ui, state,      │   {ok,data}/      │ backend/api/routes_*.py  (thin HTTP layer)   │
+│  onboarding,          │   {ok:false,error}│   schemas.py (strict pydantic models)        │
+│  components/, pages/  │                   │ backend/services/  (stateful application)    │
+└───────────────────────┘                   │   keystore · jobs/uploads · settings ·       │
+                                            │   activity                                   │
+                                            │ backend/core/  (pure, no HTTP, no state)     │
+                                            │   engine.py  – container format + AEAD       │
+                                            │   fileops.py – atomic/exclusive file I/O     │
+                                            │ backend/errors.py · config.py · logging_setup│
+                                            │ backend/launcher.py  (CLI, checks, uvicorn)  │
+                                            └──────────────────────────────────────────────┘
+```
+
+## Modules
+
+### Core engine: `backend/core/`
+- **`engine.py`** is the only place cryptography happens. It defines the container format (v1 read, v2 read/write) and strict header validation. It implements the STREAM chunked AES-256-GCM (through `cryptography`'s `AESGCM`), PBKDF2 and HKDF key derivation, the key IDs, the encrypted metadata record, text tokens and the start-up self-test. Its secrets are `PasswordSecret` and `KeySecret`, both with redacted `repr`. It works on file-like streams, reports progress through a callback, supports cancellation through `OperationCancelled`, and has no knowledge of HTTP, settings or paths. It is tested directly by `tests/test_engine.py` and `tests/test_engine_v2.py`.
+- **`fileops.py`** handles filesystem safety:
+  - private directories,
+  - atomic writes (`fsync` + `os.replace`),
+  - exclusive, non-overwriting publication (`os.link`, with an `O_EXCL` fallback for FAT/exFAT),
+  - `.part` work files and stale-part cleanup,
+  - safe file names,
+  - free-space checks,
+  - mapping of `OSError` to user-facing storage errors.
+
+### Services: `backend/services/`
+- **`keystore.py`** is the encrypted key store. It handles create, unlock, lock and auto-lock, throttling of failed unlock attempts, password changes, and generating, importing, exporting (`.cipherkey`), editing and deleting keys. Keys are stored only inside an engine container with `content = "keystore"`.
+- **`jobs.py`** contains `UploadStore`, private upload spooling with format sniffing, and `JobManager`, a bounded thread pool with real progress, cancellation at chunk boundaries, results in a private folder, download tokens and TTL cleanup. A job reaches `succeeded` only after the engine call has returned and the output has been published.
+- **`settings.py`** holds validated preferences with ranges. **`activity.py`** is the metadata-only activity log.
+
+### API: `backend/api/`
+- **`app.py`** is `create_app()`. It wires the configuration, services, middleware, error handlers and static frontend together.
+- **`security.py`** is a pure ASGI middleware. It enforces the session cookie, the `X-Cipher-Client` header, size limits (buffered and replayed JSON bodies; streamed, capped uploads) and the security headers, including the CSP.
+- **`context.py`** contains `AppContext`, the per-app dependency container. It resolves a credential into an engine secret and handles single-use storage links. **`schemas.py`** holds the strict request models.
+- **`routes_text.py`, `routes_files.py`, `routes_keys.py` and `routes_system.py`** are thin handlers. They validate input, call services and engine functions, and wrap results in `{ok, data}`.
+- **`backend/errors.py`** is the single mapping from exceptions to `(HTTP status, code, user message)`. Unknown exceptions become `internal_error` and are logged by type and location only, never by message or traceback content.
+
+### Infrastructure
+- **`config.py`** resolves defaults, then `cipher.toml`, then the environment, then the command line, with validation. When CIPHER runs as a PyInstaller bundle, the per-user application folder is used.
+- **`logging_setup.py`** configures console and file logging with a redaction filter.
+- **`launcher.py`** handles the Python and dependency checks, root refusal, `umask 077`, port checks, `--check`, `--dev` (reload, no token), token generation and starting uvicorn.
+- **Packaging** consists of `pyproject.toml`, `requirements.lock`, `requirements-dev.txt`, `setup.sh`/`setup.bat`, `start.sh`/`start.bat` and `packaging/build_desktop.py`.
+
+### Frontend: `frontend/`
+These are plain ES modules with no framework and no build step. They load nothing from the network.
+
+| File | Responsibility |
+|---|---|
+| `css/tokens.css` | Design tokens: colours, accents (blue/violet/aurora), spacing, density, type scale, radii, motion |
+| `css/base.css`, `components.css`, `layout.css`, `pages.css` | Base styles, reusable components (buttons, cards, inputs, tabs, toasts, modals, progress), the app shell, page layouts |
+| `js/api.js` | Fetch wrapper (envelope, errors, header), XHR uploads with progress and abort, heartbeat and connectivity |
+| `js/ui.js` | Escaping and HTML helpers, the error-explanation map, notices, toasts, an accessible modal with focus trap, confirm dialogs, copy/save helpers |
+| `js/state.js`, `router.js`, `main.js` | Shared status and settings store, hash router with a leave guard, boot, navigation, offline banner, Quit |
+| `js/onboarding.js` | First-run tour and guided real encryption |
+| `js/components/credential.js` | Password / Stored key / Raw key selector. It is shared by every page and adapts to a container's header (password vs. key, expected key ID). |
+| `js/components/filejob.js` | Upload, format check, job start and progress polling, cancel, result and download. Shared by file encrypt and decrypt. |
+| `js/pages/*.js` | One module per page: dashboard, text-encrypt, text-decrypt, file-encrypt, file-decrypt, keys, settings, help |
+
+The frontend handles only encoding chores, such as reading a file into an upload or base64url-armouring a `.cipher` text file into a token. Every encryption, decryption, key generation and key-ID computation is a backend call.
+
+## Key flows
+
+**File decryption.** The browser uploads a copy of the file (`POST /uploads`). The backend validates the header and returns its public details. The UI asks for the matching credential and calls `POST /decrypt/file`, which returns 202 with a job. The `JobManager` thread streams `decrypt_stream` into `data/tmp/jobs/<id>.part`. Only after the final chunk has been authenticated is the file renamed into the result, or published exclusively into the output folder. The UI polls `GET /jobs/{id}` and shows the download only when `state == "succeeded"` and `result.verified` is true. On any error or cancellation, the `.part` file is deleted and the job ends as `failed` or `cancelled`.
+
+**Text encryption.** `POST /encrypt` → `AppContext.resolve_secret()` → `engine.encrypt_text()` → `CIPHER1.` token.
+
+## Testing layout
+
+| Suite | What it covers |
+|---|---|
+| `tests/test_engine.py`, `test_engine_v2.py` | Known answers, round trips, every-byte tamper detection, header fuzzing, v1 compatibility, NFC normalisation, the metadata record, cancellation |
+| `tests/test_api.py`, `test_files.py` | Every endpoint, the security middleware, size limits, error envelopes, jobs, atomic output, disk-full and permission faults |
+| `tests/test_infrastructure.py` | `fileops`, config resolution, log redaction, launcher checks |
+| `tests/e2e/test_ui.py` | Playwright and Chromium against a real uvicorn server: onboarding, all pages, wrong-password handling, file round trips, key manager, settings, mobile layout, the real CSP, keyboard access |
+
+## Extending
+
+- **A new algorithm or KDF.** Add an entry to `AEAD_REGISTRY`, or a new `kdf.name` branch in `_validate_header_dict` and `_derive_key`, add tests, and bump `FORMAT_VERSION` if the structure changes.
+- **A new endpoint.** Add a schema in `schemas.py`, a thin route in the matching `routes_*.py`, and an error mapping in `errors.py` if needed. Document it in `API.md`.
+- **A new page.** Add a module in `js/pages/` exporting `title` and `render(root)`, register it with `register()` in `main.js`, and add a link to the sidebar in `index.html`.

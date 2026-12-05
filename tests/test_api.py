@@ -1,296 +1,389 @@
-"""Local API tests: text/file operations, key store, settings, security behaviour."""
-import io
-import json
-import os
-
+"""Local API tests: envelope, security, text, key store, settings, activity, storage."""
 import pytest
 
-from backend import crypto_engine as ce
-
-PW = "a strong password"
-
-
-def cred(**kw):
-    return {"mode": "password", "password": PW, **kw}
-
-
-def enc_file(client, data, name="doc.bin", **form):
-    return client.post("/api/file/encrypt", files={"file": (name, data)},
-                       data={"mode": "password", "password": PW, **form})
-
-
-def dec_file(client, blob, name="doc.bin.cipher", **form):
-    return client.post("/api/file/decrypt", files={"file": (name, blob)},
-                       data={"mode": "password", "password": PW, **form})
-
+from backend.core import engine as ce
+from conftest import PW, cred, data_of, error_of, make_client, run_job
 
 # ---------------- security plumbing ---------------------------------------- #
 
+
 def test_requires_client_header(client):
     from fastapi.testclient import TestClient
-    bare = TestClient(client.app)
-    r = bare.post("/api/text/encrypt", json={"text": "x", "credential": cred()})
-    assert r.status_code == 403
+    bare = TestClient(client.app, base_url="http://127.0.0.1")
+    r = bare.post("/api/v1/encrypt", json={"text": "x", "credential": cred()})
+    assert error_of(r, 403) == "forbidden"
 
 
-def test_rejects_foreign_host(client):
-    r = client.get("/api/status", headers={"Host": "evil.example.com"})
-    assert r.status_code == 400
+@pytest.mark.parametrize("host", ["evil.example.com", "testserver", "127.0.0.1.evil.example"])
+def test_rejects_foreign_host(client, host):
+    assert client.get("/api/v1/status", headers={"Host": host}).status_code == 400
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8765", "localhost:8765", "[::1]:8765"])
+def test_accepts_loopback_hosts(client, host):
+    assert client.get("/api/v1/status", headers={"Host": host}).status_code == 200
 
 
 def test_security_headers(client):
-    r = client.get("/api/status")
+    r = client.get("/api/v1/status")
     assert "default-src 'self'" in r.headers["content-security-policy"]
     assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["cache-control"] == "no-store"
 
 
+def test_security_headers_on_errors_too(client):
+    r = client.post("/api/v1/decrypt", json={"token": "nope", "credential": cred()})
+    assert r.status_code == 400 and r.headers["x-content-type-options"] == "nosniff"
+
+
 def test_status(client):
-    s = client.get("/api/status").json()
+    s = data_of(client.get("/api/v1/status"))
     assert s["self_test"]["passed"] and s["local_only"]
-    assert s["engine"]["algorithm"] == "AES-256-GCM"
+    assert s["engine"]["algorithm"] == "AES-256-GCM" and s["engine"]["format_version"] == 2
+    assert s["engine"]["readable_versions"] == [1, 2]
+    assert s["version"] == "2.0.0"
 
 
-def test_validation_errors_do_not_echo_secrets(client):
-    r = client.post("/api/text/encrypt", json={"text": 12345, "credential": {"password": "TOPSECRETPW"}})
-    assert r.status_code == 422
+def test_about_lists_dependencies(client):
+    a = data_of(client.get("/api/v1/about"))
+    assert a["dependencies"]["cryptography"] and a["dependencies"]["fastapi"]
+    assert "OpenSSL" in a["openssl"] and a["license"] == "MIT"
+
+
+def test_unknown_endpoint_uses_envelope(client):
+    assert error_of(client.get("/api/v1/does-not-exist"), 404) == "not_found"
+
+
+def test_unversioned_v1_paths_are_gone(client):
+    assert client.post("/api/text/encrypt", json={}).status_code == 404
+
+
+def test_openapi_available(client):
+    spec = client.get("/api/openapi.json").json()
+    for path in ("/api/v1/encrypt", "/api/v1/decrypt", "/api/v1/encrypt/file", "/api/v1/decrypt/file",
+                 "/api/v1/keys/generate", "/api/v1/status"):
+        assert path in spec["paths"]
+
+
+@pytest.mark.parametrize("body", [
+    {"text": 12345, "credential": {"password": "TOPSECRETPW"}},
+    {"credential": {"password": "TOPSECRETPW"}},
+    {"text": "x"},
+    {"text": "x", "credential": {"mode": "magic", "password": "TOPSECRETPW"}},
+    {"text": "x", "credential": {"password": "TOPSECRETPW"}, "unexpected": True},
+])
+def test_invalid_requests_rejected_without_echo(client, body):
+    r = client.post("/api/v1/encrypt", json=body)
+    assert error_of(r, 422) == "invalid_request"
     assert "TOPSECRETPW" not in r.text
+
+
+def test_malformed_json(client):
+    r = client.post("/api/v1/encrypt", content=b"{not json", headers={"content-type": "application/json"})
+    assert error_of(r, 422) == "invalid_request"
+
+
+def test_oversized_json_rejected_by_content_length(client):
+    big = b'{"text":"' + b"a" * (65 * 1024 * 1024) + b'"}'
+    r = client.post("/api/v1/encrypt", content=big, headers={"content-type": "application/json"})
+    assert error_of(r, 413) == "payload_too_large"
+
+
+def test_oversized_streamed_body_rejected(tmp_path):
+    from backend.config import Config
+    c = make_client(tmp_path / "d", config=Config(max_json_mib=1))
+
+    def gen():
+        for _ in range(3):
+            yield b"x" * (600 * 1024)
+    with c:
+        r = c.post("/api/v1/encrypt", content=gen(), headers={"content-type": "application/json"})
+        assert error_of(r, 413) == "payload_too_large"
+
+
+def test_session_token_required(tmp_path):
+    """With an access token (the launcher always uses one), requests need the session cookie."""
+    from fastapi.testclient import TestClient
+
+    from backend.api.app import create_app
+    c = TestClient(create_app(tmp_path / "d", access_token="T0KEN-abc"), base_url="http://127.0.0.1", headers={"X-Cipher-Client": "1"},
+                   follow_redirects=False)
+    assert error_of(c.get("/api/v1/status"), 401) == "unauthorized"
+    assert c.get("/?token=wrong").status_code == 401
+    assert c.get("/api/v1/status?token=T0KEN-abc").status_code == 401  # tokens are exchanged on the page only
+    r = c.get("/?token=T0KEN-abc")
+    assert r.status_code == 303 and "httponly" in r.headers["set-cookie"].lower()
+    assert "samesite=strict" in r.headers["set-cookie"].lower()
+    assert c.get("/api/v1/status").status_code == 200
+
+
+def test_bad_cookie_header_is_unauthorized_not_500(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from backend.api.app import create_app
+    c = TestClient(create_app(tmp_path / "d", access_token="T0KEN-abc"), base_url="http://127.0.0.1", headers={"X-Cipher-Client": "1"})
+    r = c.get("/api/v1/status", headers={"cookie": 'cipher_session="unterminated'})
+    assert r.status_code == 401
+
+
+def test_spool_dir_is_private(client):
+    import tempfile
+    assert tempfile.gettempdir() == str(client.data_dir.resolve() / "tmp")
+
+
+def test_shutdown_unavailable_without_launcher(client):
+    assert error_of(client.post("/api/v1/shutdown"), 409) == "not_supported"
 
 
 # ---------------- text ------------------------------------------------------ #
 
 @pytest.mark.parametrize("text", ["hello", "", "Ünïcødé ✓ 🔐 中文", "x" * 2_000_000])
 def test_text_roundtrip(client, text):
-    r = client.post("/api/text/encrypt", json={"text": text, "credential": cred()})
-    assert r.status_code == 200, r.text
-    tok = r.json()["token"]
-    assert PW not in r.text
-    r = client.post("/api/text/decrypt", json={"token": tok, "credential": cred()})
-    assert r.status_code == 200 and r.json()["text"] == text
+    d = data_of(client.post("/api/v1/encrypt", json={"text": text, "credential": cred()}))
+    assert d["token"].startswith("CIPHER1.") and d["format_version"] == 2
+    out = data_of(client.post("/api/v1/decrypt", json={"token": d["token"], "credential": cred()}))
+    assert out["text"] == text and out["verified"] is True
 
 
-def test_text_wrong_password(client):
-    tok = client.post("/api/text/encrypt", json={"text": "s", "credential": cred()}).json()["token"]
-    r = client.post("/api/text/decrypt", json={"token": tok, "credential": cred(password="nope nope")})
-    assert r.status_code == 403 and r.json()["error"] == "authentication_failed"
-    assert "text" not in r.json()
+def test_text_wrong_password_has_no_output(client):
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "s", "credential": cred()}))["token"]
+    r = client.post("/api/v1/decrypt", json={"token": tok, "credential": cred(password="nope nope")})
+    assert error_of(r, 403) == "authentication_failed"
+    assert "data" not in r.json()
 
 
 def test_text_tampered(client):
-    tok = client.post("/api/text/encrypt", json={"text": "secret", "credential": cred()}).json()["token"]
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "secret", "credential": cred()}))["token"]
     bad = tok[:-3] + ("A" if tok[-3] != "A" else "B") + tok[-2:]
-    r = client.post("/api/text/decrypt", json={"token": bad, "credential": cred()})
-    assert r.status_code in (400, 403)
+    r = client.post("/api/v1/decrypt", json={"token": bad, "credential": cred()})
+    assert r.status_code in (400, 403) and r.json()["ok"] is False
 
 
 def test_weak_password_rejected_for_encryption(client):
-    r = client.post("/api/text/encrypt", json={"text": "x", "credential": cred(password="short")})
-    assert r.status_code == 400 and r.json()["error"] == "invalid_secret"
+    r = client.post("/api/v1/encrypt", json={"text": "x", "credential": cred(password="short")})
+    assert error_of(r, 400) == "invalid_secret"
 
 
 def test_text_inspect(client):
-    tok = client.post("/api/text/encrypt", json={"text": "s", "credential": cred()}).json()["token"]
-    info = client.post("/api/text/inspect", json={"token": tok}).json()
-    assert info["content"] == "text" and info["iterations"] == 210_000
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "s", "credential": cred()}))["token"]
+    info = data_of(client.post("/api/v1/inspect", json={"token": tok}))
+    assert info["content"] == "text" and info["iterations"] == 210_000 and info["protection"] == "password"
 
 
 def test_garbage_token(client):
-    r = client.post("/api/text/decrypt", json={"token": "not encrypted", "credential": cred()})
-    assert r.status_code == 400 and r.json()["error"] == "invalid_format"
+    r = client.post("/api/v1/decrypt", json={"token": "not encrypted", "credential": cred()})
+    assert error_of(r, 400) == "invalid_format"
+
+
+def test_file_token_refused_by_text_decrypt(client, pw):
+    blob = ce.encrypt_bytes(b"x", ce.PasswordSecret(PW), iterations=ce.MIN_ITERATIONS)
+    r = client.post("/api/v1/decrypt", json={"token": ce.to_token(blob), "credential": cred()})
+    assert error_of(r, 422) == "content_not_allowed"
 
 
 def test_raw_key_text(client):
     k = ce.generate_key().hex()
     c = {"mode": "raw", "raw_key": k}
-    tok = client.post("/api/text/encrypt", json={"text": "raw!", "credential": c}).json()["token"]
-    assert client.post("/api/text/decrypt", json={"token": tok, "credential": c}).json()["text"] == "raw!"
-    r = client.post("/api/text/decrypt", json={"token": tok, "credential": {"mode": "raw", "raw_key": ce.generate_key().hex()}})
-    assert r.status_code == 409
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "raw!", "credential": c}))["token"]
+    assert data_of(client.post("/api/v1/decrypt", json={"token": tok, "credential": c}))["text"] == "raw!"
+    other = {"mode": "raw", "raw_key": ce.generate_key().hex()}
+    assert error_of(client.post("/api/v1/decrypt", json={"token": tok, "credential": other}), 409) == "key_mismatch"
 
 
-# ---------------- files ----------------------------------------------------- #
-
-def test_file_roundtrip_download(client):
-    data = os.urandom(300_000) + bytes(range(256))
-    r = enc_file(client, data, "photo.jpg")
-    assert r.status_code == 200
-    assert 'filename="photo.jpg.cipher"' in r.headers["content-disposition"]
-    assert r.content[:6] == b"CIPHER"
-    r2 = dec_file(client, r.content, "photo.jpg.cipher")
-    assert r2.status_code == 200 and r2.content == data
-    assert 'filename="photo.jpg"' in r2.headers["content-disposition"]
+def test_password_token_with_raw_key_explains(client):
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "s", "credential": cred()}))["token"]
+    r = client.post("/api/v1/decrypt", json={"token": tok, "credential": {"mode": "raw", "raw_key": "00" * 32}})
+    assert error_of(r, 400) == "invalid_secret" and "password" in r.json()["error"]["message"]
 
 
-def test_empty_file(client):
-    r = enc_file(client, b"", "empty.txt")
-    assert dec_file(client, r.content).content == b""
-
-
-def test_large_file_api(client):
-    data = os.urandom(20 * 1024 * 1024)
-    r = enc_file(client, data, "big.bin")
-    assert r.status_code == 200
-    assert dec_file(client, r.content).content == data
-
-
-def test_file_wrong_password_no_output(client):
-    blob = enc_file(client, os.urandom(5000)).content
-    r = dec_file(client, blob, password="wrong password", destination="folder")
-    assert r.status_code == 403
-    assert list(client.app.state.settings.output_dir().iterdir()) == []
-    assert list((client.data_dir / "tmp").iterdir()) == []
-
-
-def test_tampered_file_fails_closed_no_partial_output(client):
-    client.put("/api/settings", json={"chunk_size_kib": 1})
-    data = os.urandom(50_000)
-    blob = bytearray(enc_file(client, data).content)
-    blob[-5] ^= 0xFF  # corrupt the LAST chunk: earlier chunks would decrypt fine
-    r = dec_file(client, bytes(blob), destination="folder")
-    assert r.status_code == 403
-    assert list(client.app.state.settings.output_dir().iterdir()) == []
-    assert list((client.data_dir / "tmp").iterdir()) == []
-
-
-def test_invalid_file_format(client):
-    r = dec_file(client, b"this is just a text file", "notes.txt")
-    assert r.status_code == 400 and r.json()["error"] == "invalid_format"
-
-
-def test_save_to_folder_never_overwrites(client):
-    data = b"payload"
-    for i in range(3):
-        r = enc_file(client, data, "report.pdf", destination="folder")
-        assert r.status_code == 200
-    names = sorted(p.name for p in (client.data_dir / "output").iterdir())
-    assert names == ["report.pdf (1).cipher", "report.pdf (2).cipher", "report.pdf.cipher"]
-    listing = client.get("/api/storage").json()
-    assert len(listing["files"]) == 3
-    blob = client.get("/api/storage/files/report.pdf.cipher").content
-    assert dec_file(client, blob).content == data
-
-
-def test_path_traversal_filename(client):
-    r = enc_file(client, b"x", "../../etc/passwd", destination="folder")
-    assert r.status_code == 200 and r.json()["filename"] == "passwd.cipher"
-    assert client.get("/api/storage/files/..%2F..%2Fsettings.json").status_code in (400, 404)
-
-
-def test_verify_and_inspect(client):
-    blob = enc_file(client, b"intact").content
-    r = client.post("/api/file/verify", files={"file": ("x.cipher", blob)}, data={"password": PW})
-    assert r.status_code == 200 and r.json()["valid"] is True
-    bad = bytearray(blob); bad[-1] ^= 1
-    r = client.post("/api/file/verify", files={"file": ("x.cipher", bytes(bad))}, data={"password": PW})
-    assert r.status_code == 403
-    info = client.post("/api/file/inspect", files={"file": ("x.cipher", blob)}).json()
-    assert info["algorithm"] == "AES-256-GCM" and info["file_bytes"] == len(blob)
+def test_v1_token_decrypts_through_api(client):
+    import json
+    from pathlib import Path
+    fx = Path(__file__).parent / "fixtures"
+    meta = json.loads((fx / "v1_fixtures.json").read_text("utf-8"))
+    r = client.post("/api/v1/decrypt", json={"token": (fx / "v1_text_password.txt").read_text(),
+                                             "credential": cred(password=meta["password"])})
+    d = data_of(r)
+    assert d["text"] == meta["text_password"] and d["format_version"] == 1
 
 
 # ---------------- key store ------------------------------------------------- #
 
 def test_keystore_lifecycle(client):
-    assert client.get("/api/keys").status_code == 423
-    assert client.post("/api/keystore/create", json={"password": "short"}).status_code == 400
-    assert client.post("/api/keystore/create", json={"password": "keystore pass"}).json()["unlocked"]
-    k = client.post("/api/keys/generate", json={"label": "Work"}).json()
-    assert len(k["id"]) == 16 and "key" not in k
-    # the keystore file on disk is encrypted
+    assert error_of(client.get("/api/v1/keys"), 423) == "keystore_locked"
+    assert error_of(client.post("/api/v1/keystore/create", json={"password": "short"}), 400) == "invalid_secret"
+    assert data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))["unlocked"]
+    k = data_of(client.post("/api/v1/keys/generate", json={"label": "Work", "description": "Shared with Sam"}))
+    assert len(k["id"]) == 16 and "key" not in k and k["description"] == "Shared with Sam"
     raw = (client.data_dir / "keystore.cipher").read_bytes()
-    assert raw.startswith(b"CIPHER") and b"Work" not in raw
+    assert raw.startswith(b"CIPHER") and b"Work" not in raw and b"Sam" not in raw
 
     c = {"mode": "key", "key_id": k["id"]}
-    tok = client.post("/api/text/encrypt", json={"text": "with stored key", "credential": c}).json()["token"]
-    assert client.post("/api/text/decrypt", json={"token": tok, "credential": c}).json()["text"] == "with stored key"
-    blob = client.post("/api/file/encrypt", files={"file": ("a", b"abc")}, data={"mode": "key", "key_id": k["id"]}).content
-    assert client.post("/api/file/decrypt", files={"file": ("a.cipher", blob)}, data={"mode": "key", "key_id": k["id"]}).content == b"abc"
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": "with stored key", "credential": c}))["token"]
+    assert data_of(client.post("/api/v1/decrypt", json={"token": tok, "credential": c}))["text"] == "with stored key"
 
-    # export / delete / import from backup
-    exp = client.post(f"/api/keys/{k['id']}/export", json={"password": "backup password"})
+    exp = client.post(f"/api/v1/keys/{k['id']}/export", json={"password": "backup password"})
     assert exp.status_code == 200 and exp.content.startswith(b"CIPHER")
-    assert client.delete(f"/api/keys/{k['id']}").status_code == 200
-    assert client.post("/api/text/decrypt", json={"token": tok, "credential": c}).status_code == 400
-    bad = client.post("/api/keys/import-file", files={"file": ("k.cipherkey", exp.content)}, data={"password": "wrong pass"})
-    assert bad.status_code == 403
-    imp = client.post("/api/keys/import-file", files={"file": ("k.cipherkey", exp.content)}, data={"password": "backup password"})
-    assert imp.json()["id"] == k["id"] and imp.json()["label"] == "Work"
-    assert client.post("/api/text/decrypt", json={"token": tok, "credential": c}).json()["text"] == "with stored key"
+    assert exp.headers["cache-control"] == "no-store"
+    data_of(client.delete(f"/api/v1/keys/{k['id']}"))
+    assert error_of(client.post("/api/v1/decrypt", json={"token": tok, "credential": c}), 404) == "key_not_found"
+    bad = client.post("/api/v1/keys/import-file", files={"file": ("k.cipherkey", exp.content)},
+                      data={"password": "wrong pass"})
+    assert error_of(bad, 403) == "authentication_failed"
+    imp = data_of(client.post("/api/v1/keys/import-file", files={"file": ("k.cipherkey", exp.content)},
+                              data={"password": "backup password"}))
+    assert imp["id"] == k["id"] and imp["label"] == "Work" and imp["description"] == "Shared with Sam"
+    assert data_of(client.post("/api/v1/decrypt", json={"token": tok, "credential": c}))["text"] == "with stored key"
 
-    # lock / unlock
-    client.post("/api/keystore/lock")
-    assert client.get("/api/keys").status_code == 423
-    assert client.post("/api/keystore/unlock", json={"password": "wrong password"}).status_code == 403
-    assert client.post("/api/keystore/unlock", json={"password": "keystore pass"}).json()["key_count"] == 1
+    data_of(client.post("/api/v1/keystore/lock"))
+    assert error_of(client.get("/api/v1/keys"), 423) == "keystore_locked"
+    assert error_of(client.post("/api/v1/keystore/unlock", json={"password": "wrong password"}), 403)
+    assert data_of(client.post("/api/v1/keystore/unlock", json={"password": "keystore pass"}))["key_count"] == 1
+
+
+def test_key_update(client):
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
+    k = data_of(client.post("/api/v1/keys/generate", json={"label": "Old"}))
+    u = data_of(client.patch(f"/api/v1/keys/{k['id']}", json={"description": "notes\nline 2"}))
+    assert u["label"] == "Old" and u["description"] == "notes\nline 2"
+    assert error_of(client.patch(f"/api/v1/keys/{k['id']}", json={"label": "bad\nlabel"}), 400) == "keystore_error"
+    assert client.patch("/api/v1/keys/NOT-A-KEY-ID", json={"label": "x"}).status_code == 422
+    assert error_of(client.patch("/api/v1/keys/0000000000000000", json={"label": "x"}), 404) == "key_not_found"
+
+
+def test_onetime_key_generation_is_not_stored(client):
+    r = client.post("/api/v1/keys/generate", json={"store": False})
+    d = data_of(r)
+    assert len(d["key"]) == 64 and d["key_id"] == ce.key_id(bytes.fromhex(d["key"])) and d["stored"] is False
+    assert r.headers["cache-control"] == "no-store"
+    assert not (client.data_dir / "keystore.cipher").exists()  # works without a key store
+    assert d["key"] not in (client.data_dir / "activity.json").read_text()
+
+
+def test_key_inspect(client):
+    raw = ce.generate_key()
+    assert data_of(client.post("/api/v1/keys/inspect", json={"key": raw.hex()}))["key_id"] == ce.key_id(raw)
 
 
 def test_import_raw_key_and_duplicates(client):
-    client.post("/api/keystore/create", json={"password": "keystore pass"})
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
     raw = ce.generate_key()
-    r = client.post("/api/keys/import", json={"key": raw.hex(), "label": "Imported"})
-    assert r.json()["id"] == ce.key_id(raw)
-    assert client.post("/api/keys/import", json={"key": raw.hex()}).status_code == 400
-    assert client.post("/api/keys/import", json={"key": "nothex"}).status_code == 400
+    assert data_of(client.post("/api/v1/keys/import", json={"key": raw.hex(), "label": "Imp"}))["id"] == ce.key_id(raw)
+    assert error_of(client.post("/api/v1/keys/import", json={"key": raw.hex()}), 400) == "keystore_error"
+    assert error_of(client.post("/api/v1/keys/import", json={"key": "nothex"}), 400) == "invalid_secret"
 
 
 def test_keystore_password_change(client):
-    client.post("/api/keystore/create", json={"password": "keystore pass"})
-    client.post("/api/keys/generate", json={"label": "A"})
-    assert client.post("/api/keystore/password", json={"current_password": "bad", "new_password": "new password!"}).status_code == 403
-    assert client.post("/api/keystore/password", json={"current_password": "keystore pass", "new_password": "new password!"}).status_code == 200
-    client.post("/api/keystore/lock")
-    assert client.post("/api/keystore/unlock", json={"password": "keystore pass"}).status_code == 403
-    assert client.post("/api/keystore/unlock", json={"password": "new password!"}).status_code == 200
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
+    data_of(client.post("/api/v1/keys/generate", json={"label": "A"}))
+    r = client.post("/api/v1/keystore/password", json={"current_password": "bad", "new_password": "new password!"})
+    assert error_of(r, 403) == "authentication_failed"
+    data_of(client.post("/api/v1/keystore/password",
+                        json={"current_password": "keystore pass", "new_password": "new password!"}))
+    data_of(client.post("/api/v1/keystore/lock"))
+    assert client.post("/api/v1/keystore/unlock", json={"password": "keystore pass"}).status_code == 403
+    assert data_of(client.post("/api/v1/keystore/unlock", json={"password": "new password!"}))["unlocked"]
+
+
+def test_unlock_backoff_after_repeated_failures(client):
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
+    data_of(client.post("/api/v1/keystore/lock"))
+    codes = [client.post("/api/v1/keystore/unlock", json={"password": f"wrong {i}"}).status_code for i in range(5)]
+    assert codes[:4] == [403, 403, 403, 403] and codes[4] == 429
+    r = client.post("/api/v1/keystore/unlock", json={"password": "keystore pass"})
+    assert error_of(r, 429) == "too_many_attempts" and "retry-after" in r.headers
+    client.ctx.keystore._blocked_until = 0  # simulate the wait elapsing
+    assert data_of(client.post("/api/v1/keystore/unlock", json={"password": "keystore pass"}))["unlocked"]
+
+
+def test_keystore_file_cannot_be_decrypted_as_a_file(client):
+    """Audit defect D2: key material must never be written out in plaintext."""
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
+    data_of(client.post("/api/v1/keys/generate", json={"label": "secret"}))
+    blob = (client.data_dir / "keystore.cipher").read_bytes()
+    up = data_of(client.post("/api/v1/uploads", params={"name": "keystore.cipher"}, content=blob), 201)
+    assert up["cipher"]["content"] == "keystore"
+    r = client.post("/api/v1/decrypt/file", json={"upload_id": up["upload_id"],
+                                                  "credential": cred(password="keystore pass")})
+    assert error_of(r, 422) == "content_not_allowed"
+    assert list((client.data_dir / "output").iterdir()) == []
 
 
 # ---------------- settings & activity -------------------------------------- #
 
-def test_settings_validation(client):
-    assert client.put("/api/settings", json={"pbkdf2_iterations": 1000}).status_code == 400
-    assert client.put("/api/settings", json={"unknown": 1}).status_code == 400
-    assert client.put("/api/settings", json={"output_dir": "relative/path"}).status_code == 400
-    r = client.put("/api/settings", json={"pbkdf2_iterations": 300_000})
-    assert r.status_code == 200 and r.json()["pbkdf2_iterations"] == 300_000
+@pytest.mark.parametrize("patch", [
+    {"pbkdf2_iterations": 1000}, {"unknown": 1}, {"output_dir": "relative/path"}, {"accent": "neon"},
+    {"font_scale": 300}, {"reduce_motion": "yes"}, {"default_destination": "cloud"}, {"chunk_size_kib": True},
+])
+def test_settings_validation(client, patch):
+    assert error_of(client.put("/api/v1/settings", json=patch), 400) == "invalid_setting"
+
+
+def test_settings_roundtrip_and_persistence(client, tmp_path):
+    out = tmp_path / "chosen output"
+    d = data_of(client.put("/api/v1/settings", json={"pbkdf2_iterations": 300_000, "accent": "violet",
+                                                     "reduce_motion": True, "output_dir": str(out),
+                                                     "onboarding_completed": True}))
+    assert d["accent"] == "violet" and d["effective_output_dir"] == str(out)
+    again = make_client(client.data_dir)
+    s = again.ctx.settings.settings
+    assert s.accent == "violet" and s.reduce_motion and s.onboarding_completed
+
+
+def test_output_dir_permissions_are_not_changed(client, tmp_path):
+    """Audit defect D3: a user-chosen folder must keep its permissions."""
+    import os
+    import stat
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    os.chmod(folder, 0o755)  # noqa: S103 - restore normal permissions after the test
+    data_of(client.put("/api/v1/settings", json={"output_dir": str(folder)}))
+    job = run_job(client, "encrypt", b"abc", "a.txt", destination="folder")
+    assert job["state"] == "succeeded"
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o755
+
+
+def test_read_only_output_dir_is_rejected(client, tmp_path):
+    import os
+    folder = tmp_path / "ro"
+    folder.mkdir()
+    os.chmod(folder, 0o500)
+    try:
+        assert error_of(client.put("/api/v1/settings", json={"output_dir": str(folder)}), 403) == "permission_denied"
+    finally:
+        os.chmod(folder, 0o700)
+
+
+def test_corrupt_settings_file_falls_back_per_key(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "settings.json").write_text('{"accent": "violet", "pbkdf2_iterations": 5, "bogus": 1}')
+    c = make_client(d)
+    assert c.ctx.settings.settings.accent == "violet"
 
 
 def test_activity_log_has_no_secrets(client):
     secret_text = "MY-PRIVATE-PLAINTEXT"
-    tok = client.post("/api/text/encrypt", json={"text": secret_text, "credential": cred()}).json()["token"]
-    client.post("/api/text/decrypt", json={"token": tok, "credential": cred(password="wrong pass")})
-    entries = client.get("/api/activity").json()["entries"]
+    tok = data_of(client.post("/api/v1/encrypt", json={"text": secret_text, "credential": cred()}))["token"]
+    client.post("/api/v1/decrypt", json={"token": tok, "credential": cred(password="wrong pass")})
+    entries = data_of(client.get("/api/v1/activity"))["entries"]
     assert [e["status"] for e in entries[:2]] == ["failed", "ok"]
     disk = (client.data_dir / "activity.json").read_text()
-    assert secret_text not in disk and PW not in disk and "wrong pass" not in disk
-    client.put("/api/settings", json={"activity_log_enabled": False})
-    client.post("/api/text/encrypt", json={"text": "x", "credential": cred()})
-    assert len(client.get("/api/activity").json()["entries"]) == 2
-    client.delete("/api/activity")
-    assert client.get("/api/activity").json()["entries"] == []
+    assert secret_text not in disk and PW not in disk and "wrong pass" not in disk and tok[10:40] not in disk
+    data_of(client.put("/api/v1/settings", json={"activity_log_enabled": False}))
+    client.post("/api/v1/encrypt", json={"text": "x", "credential": cred()})
+    assert len(data_of(client.get("/api/v1/activity"))["entries"]) == 2
+    data_of(client.delete("/api/v1/activity"))
+    assert data_of(client.get("/api/v1/activity"))["entries"] == []
 
 
 def test_no_secrets_on_disk(client):
-    client.post("/api/keystore/create", json={"password": "keystore pass"})
+    data_of(client.post("/api/v1/keystore/create", json={"password": "keystore pass"}))
     raw = ce.generate_key()
-    client.post("/api/keys/import", json={"key": raw.hex()})
+    data_of(client.post("/api/v1/keys/import", json={"key": raw.hex()}))
+    data_of(client.post("/api/v1/encrypt", json={"text": "x", "credential": cred()}))
     for p in client.data_dir.rglob("*"):
         if p.is_file():
             b = p.read_bytes()
-            assert raw not in b and raw.hex().encode() not in b and b"keystore pass" not in b
-
-
-def test_session_token_required(tmp_path):
-    """With an access token (as run.py always uses), requests need the session cookie."""
-    from fastapi.testclient import TestClient
-    from backend.api import create_app
-    c = TestClient(create_app(tmp_path / "d", access_token="T0KEN-abc"), headers={"X-Cipher-Client": "1"},
-                   follow_redirects=False)
-    assert c.get("/api/status").status_code == 401
-    assert c.get("/?token=wrong").status_code == 401
-    r = c.get("/?token=T0KEN-abc")
-    assert r.status_code == 303 and "httponly" in r.headers["set-cookie"].lower()
-    assert "samesite=strict" in r.headers["set-cookie"].lower()
-    assert c.get("/api/status").status_code == 200  # cookie now stored in the client
-
-
-def test_upload_spool_stays_in_private_dir(client):
-    import tempfile
-    assert tempfile.gettempdir() == str(client.data_dir.resolve() / "tmp")
+            assert raw not in b and raw.hex().encode() not in b and b"keystore pass" not in b and PW.encode() not in b

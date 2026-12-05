@@ -7,3 +7,13 @@ data/*
 !data/README.md
 .venv/
 venv/
+cipher.toml
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+packaging/build/
+packaging/dist/
+*.spec.bak

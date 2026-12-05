@@ -1,7 +1,6 @@
-fastapi>=0.110
-uvicorn>=0.29
-cryptography>=42.0
-python-multipart>=0.0.9
-# testing
-pytest>=8.0
-httpx>=0.27
+# Runtime dependencies (compatible ranges). For reproducible installs use
+# requirements.lock; for development add requirements-dev.txt.
+cryptography>=42.0,<52
+fastapi>=0.110,<1
+uvicorn>=0.29,<1
+python-multipart>=0.0.9,<1

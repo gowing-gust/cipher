@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from backend import crypto_engine as ce
+from backend.core import engine as ce
 from conftest import FAST
 
 
@@ -161,7 +161,7 @@ def test_tampered_header_metadata_is_authenticated(key):
     d = h.to_dict()
     d["content"] = "text"
     body = json.dumps(d, sort_keys=True, separators=(",", ":")).encode()
-    forged = struct.pack(ce.PREAMBLE_FMT, ce.MAGIC, 1, len(body)) + body + blob[len(h.raw):]
+    forged = struct.pack(ce.PREAMBLE_FMT, ce.MAGIC, h.version, len(body)) + body + blob[len(h.raw):]
     with pytest.raises(ce.AuthenticationError):
         ce.decrypt_bytes(forged, key)
 
@@ -206,7 +206,7 @@ def test_no_partial_plaintext_when_verify_only(key):
 
 # ---------------- format validation ---------------------------------------- #
 
-def _forge(d, version=1, tail=b"\x00" * 32):
+def _forge(d, version=ce.FORMAT_VERSION, tail=b"\x00" * 32):
     body = json.dumps(d).encode()
     return struct.pack(ce.PREAMBLE_FMT, ce.MAGIC, version, len(body)) + body + tail
 
@@ -230,7 +230,7 @@ def test_unsupported_version(key):
         ce.decrypt_bytes(_forge(_good_dict(key), version=99), key)
 
 
-@pytest.mark.parametrize("field", ["alg", "chunk_size", "content", "kdf", "nonce_prefix", "tag_len"])
+@pytest.mark.parametrize("field", ["alg", "chunk_size", "content", "kdf", "meta", "nonce_prefix", "tag_len"])
 def test_missing_metadata(key, field):
     d = _good_dict(key)
     del d[field]
@@ -275,7 +275,7 @@ def test_duplicate_header_keys_rejected(key):
     d = _good_dict(key)
     body = json.dumps(d)[:-1] + ',"alg":"AES-256-GCM"}'
     body = body.encode()
-    blob = struct.pack(ce.PREAMBLE_FMT, ce.MAGIC, 1, len(body)) + body + b"\x00" * 32
+    blob = struct.pack(ce.PREAMBLE_FMT, ce.MAGIC, ce.FORMAT_VERSION, len(body)) + body + b"\x00" * 32
     with pytest.raises(ce.FormatError, match="Duplicate"):
         ce.decrypt_bytes(blob, key)
 
@@ -301,7 +301,7 @@ def test_token_whitespace_tolerated(pw):
 
 def test_content_type_enforced(pw):
     blob = ce.encrypt_bytes(b"file", pw, content="file", iterations=FAST)
-    with pytest.raises(ce.FormatError):
+    with pytest.raises(ce.ContentNotAllowedError):
         ce.decrypt_text(ce.to_token(blob), pw)
 
 

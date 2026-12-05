@@ -6,7 +6,12 @@
   <meta name="color-scheme" content="dark">
   <title>CIPHER — Local Encryption</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <script type="module" src="js/main.js"></script>
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
@@ -39,378 +44,62 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.6 4.5l1.4-2M20 20v-4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6.5h14M5 11h14M5 15.5h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.8M12 17.2v.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M7.1 6.3a7.5 7.5 0 1 0 9.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.7M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 </svg>
 
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-  <!-- ======================= Sidebar ======================= -->
-  <aside class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Navigation">
     <div class="brand">
-      <svg class="brand-logo"><use href="#i-logo"/></svg>
-      <div>
-        <div class="brand-name">CIPHER</div>
-        <div class="brand-sub">Local Encryption Suite</div>
-      </div>
+      <svg class="brand-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <div><div class="brand-name">CIPHER</div><div class="brand-sub">Local encryption</div></div>
       <button class="icon-btn nav-close" id="navClose" aria-label="Close menu"><svg><use href="#i-x"/></svg></button>
     </div>
     <nav class="nav" aria-label="Main">
       <div class="nav-label">Overview</div>
-      <a href="#/dashboard" data-route="dashboard"><svg><use href="#i-home"/></svg>Dashboard</a>
+      <a href="#/dashboard" data-route="dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg>Dashboard</a>
       <div class="nav-label">Text</div>
-      <a href="#/text-encrypt" data-route="text-encrypt"><svg><use href="#i-lock"/></svg>Encrypt Text</a>
-      <a href="#/text-decrypt" data-route="text-decrypt"><svg><use href="#i-unlock"/></svg>Decrypt Text</a>
+      <a href="#/text-encrypt" data-route="text-encrypt"><svg aria-hidden="true"><use href="#i-lock"/></svg>Encrypt text</a>
+      <a href="#/text-decrypt" data-route="text-decrypt"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Decrypt text</a>
       <div class="nav-label">Files</div>
-      <a href="#/file-encrypt" data-route="file-encrypt"><svg><use href="#i-file-lock"/></svg>Encrypt File</a>
-      <a href="#/file-decrypt" data-route="file-decrypt"><svg><use href="#i-file-open"/></svg>Decrypt File</a>
+      <a href="#/file-encrypt" data-route="file-encrypt"><svg aria-hidden="true"><use href="#i-file-lock"/></svg>Encrypt file</a>
+      <a href="#/file-decrypt" data-route="file-decrypt"><svg aria-hidden="true"><use href="#i-file-open"/></svg>Decrypt file</a>
       <div class="nav-label">Manage</div>
-      <a href="#/keys" data-route="keys"><svg><use href="#i-key"/></svg>Key Manager</a>
-      <a href="#/settings" data-route="settings"><svg><use href="#i-gear"/></svg>Settings</a>
+      <a href="#/keys" data-route="keys"><svg aria-hidden="true"><use href="#i-key"/></svg>Key manager</a>
+      <a href="#/settings" data-route="settings"><svg aria-hidden="true"><use href="#i-gear"/></svg>Settings</a>
+      <a href="#/help" data-route="help"><svg aria-hidden="true"><use href="#i-help"/></svg>Help &amp; glossary</a>
     </nav>
     <div class="sidebar-foot">
-      <div class="status-pill" id="sideStatus"><span class="dot"></span><span>Checking engine…</span></div>
-      <div class="foot-meta">AES-256-GCM · Runs 100% locally</div>
+      <div class="status-pill" id="sideStatus" role="status"><span class="dot"></span><span>Connecting…</span></div>
+      <button class="btn btn-ghost btn-sm btn-block" id="quitBtn" type="button"><svg aria-hidden="true"><use href="#i-power"/></svg>Quit CIPHER</button>
+      <div class="foot-meta" id="footVersion">AES-256-GCM · runs locally</div>
     </div>
   </aside>
-  <div class="scrim" id="scrim"></div>
-
-  <!-- ======================= Main ======================= -->
-  <main class="main">
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="main">
     <header class="topbar">
-      <button class="icon-btn nav-open" id="navOpen" aria-label="Open menu"><svg><use href="#i-menu"/></svg></button>
-      <div class="topbar-title" id="pageTitle">Dashboard</div>
+      <button class="icon-btn nav-open" id="navOpen" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+      <h1 class="topbar-title" id="pageTitle">Dashboard</h1>
       <div class="topbar-right">
-        <span class="chip chip-local" title="No data leaves this computer"><svg><use href="#i-shield"/></svg>Offline · 127.0.0.1</span>
-        <button class="chip chip-ks" id="ksChip" title="Key store status"><svg><use href="#i-lock"/></svg><span>Key store</span></button>
+        <span class="chip" id="keystoreChip" hidden></span>
+        <button class="btn btn-ghost btn-sm" id="tourBtn" type="button"><svg aria-hidden="true"><use href="#i-spark"/></svg><span class="hide-sm">Guided tour</span></button>
       </div>
     </header>
-
-    <div class="content">
-
-      <!-- ============ Dashboard ============ -->
-      <section class="page" id="page-dashboard" data-title="Dashboard">
-        <div class="hero">
-          <div class="hero-text">
-            <div class="eyebrow">Secure workspace</div>
-            <h1>Encrypt anything. <span class="grad">Trust the math.</span></h1>
-            <p>CIPHER protects text and files with AES-256-GCM authenticated encryption. Every operation happens on this computer — nothing is uploaded, synced or shared.</p>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="#/file-encrypt"><svg><use href="#i-file-lock"/></svg>Encrypt a file</a>
-              <a class="btn btn-ghost" href="#/text-encrypt"><svg><use href="#i-lock"/></svg>Encrypt text</a>
-            </div>
-          </div>
-          <div class="hero-art" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><use href="#i-logo"/></svg>
-          </div>
-        </div>
-
-        <div class="grid grid-4" id="statusCards">
-          <div class="stat"><div class="stat-label">Engine self-test</div><div class="stat-value" id="stSelf">—</div><div class="stat-sub" id="stSelfSub">NIST AES-GCM vectors</div></div>
-          <div class="stat"><div class="stat-label">Cipher</div><div class="stat-value">AES-256-GCM</div><div class="stat-sub" id="stKdf">PBKDF2-HMAC-SHA256</div></div>
-          <div class="stat"><div class="stat-label">Key store</div><div class="stat-value" id="stKs">—</div><div class="stat-sub" id="stKsSub">&nbsp;</div></div>
-          <div class="stat"><div class="stat-label">Network exposure</div><div class="stat-value ok">Local only</div><div class="stat-sub">Bound to 127.0.0.1</div></div>
-        </div>
-
-        <div class="grid grid-2-1">
-          <div class="card">
-            <div class="card-head"><h2>Quick tools</h2></div>
-            <div class="tiles">
-              <a class="tile" href="#/text-encrypt"><span class="tile-ic"><svg><use href="#i-lock"/></svg></span><span><b>Encrypt text</b><small>Turn a message into a sealed token</small></span></a>
-              <a class="tile" href="#/text-decrypt"><span class="tile-ic"><svg><use href="#i-unlock"/></svg></span><span><b>Decrypt text</b><small>Open a CIPHER1 token</small></span></a>
-              <a class="tile" href="#/file-encrypt"><span class="tile-ic"><svg><use href="#i-file-lock"/></svg></span><span><b>Encrypt file</b><small>Any type, any size</small></span></a>
-              <a class="tile" href="#/file-decrypt"><span class="tile-ic"><svg><use href="#i-file-open"/></svg></span><span><b>Decrypt file</b><small>Verify &amp; restore .cipher files</small></span></a>
-              <a class="tile" href="#/keys"><span class="tile-ic"><svg><use href="#i-key"/></svg></span><span><b>Key manager</b><small>Generate &amp; back up keys</small></span></a>
-              <a class="tile" href="#/settings"><span class="tile-ic"><svg><use href="#i-gear"/></svg></span><span><b>Settings</b><small>Tune key derivation &amp; storage</small></span></a>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>Recent activity</h2><a class="link" href="#/settings">Manage</a></div>
-            <ul class="activity" id="activityList"><li class="empty">No activity yet.</li></ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ Text encrypt ============ -->
-      <section class="page" id="page-text-encrypt" data-title="Encrypt Text">
-        <div class="page-head"><h1>Encrypt text</h1><p>Seal a message into a tamper-evident token you can paste anywhere.</p></div>
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>1 · Message</h2><span class="muted small" id="teCount">0 characters</span></div>
-            <textarea id="teInput" class="textarea" rows="9" placeholder="Type or paste the text you want to protect…" spellcheck="false"></textarea>
-            <div class="card-head mt"><h2>2 · Protection</h2></div>
-            <div class="cred" data-cred="te" data-purpose="encrypt"></div>
-            <div class="actions">
-              <button class="btn btn-primary" id="teBtn"><svg><use href="#i-lock"/></svg>Encrypt text</button>
-              <button class="btn btn-ghost" id="teClear">Clear</button>
-            </div>
-            <div class="alert" id="teErr" hidden></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>3 · Encrypted output</h2><span class="badge" id="teBadge" hidden>Authenticated</span></div>
-            <textarea id="teOutput" class="textarea mono" rows="13" readonly placeholder="The encrypted token will appear here."></textarea>
-            <div class="actions">
-              <button class="btn btn-secondary" id="teCopy" disabled><svg><use href="#i-copy"/></svg>Copy</button>
-              <button class="btn btn-secondary" id="teExport" disabled><svg><use href="#i-download"/></svg>Export .cipher file</button>
-              <button class="btn btn-secondary" id="teExportTxt" disabled><svg><use href="#i-text"/></svg>Save as .txt</button>
-            </div>
-            <p class="hint">The token starts with <code>CIPHER1.</code>. The base64url characters are only an encoding of the encrypted container — the protection comes from AES-256-GCM.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ Text decrypt ============ -->
-      <section class="page" id="page-text-decrypt" data-title="Decrypt Text">
-        <div class="page-head"><h1>Decrypt text</h1><p>Paste a CIPHER token or import an exported .cipher text file.</p></div>
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>1 · Encrypted input</h2>
-              <label class="btn btn-small btn-ghost"><svg><use href="#i-upload"/></svg>Import file<input type="file" id="tdFile" accept=".cipher,.txt" hidden></label>
-            </div>
-            <textarea id="tdInput" class="textarea mono" rows="8" placeholder="CIPHER1.…" spellcheck="false"></textarea>
-            <div class="meta-line" id="tdMeta" hidden></div>
-            <div class="card-head mt"><h2>2 · Credentials</h2></div>
-            <div class="cred" data-cred="td" data-purpose="decrypt"></div>
-            <div class="actions">
-              <button class="btn btn-primary" id="tdBtn"><svg><use href="#i-unlock"/></svg>Decrypt text</button>
-              <button class="btn btn-ghost" id="tdClear">Clear</button>
-            </div>
-            <div class="alert" id="tdErr" hidden></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>3 · Decrypted message</h2><span class="badge" id="tdBadge" hidden><svg><use href="#i-check"/></svg>Integrity verified</span></div>
-            <textarea id="tdOutput" class="textarea" rows="13" readonly placeholder="The original text will appear here after successful authentication."></textarea>
-            <div class="actions">
-              <button class="btn btn-secondary" id="tdCopy" disabled><svg><use href="#i-copy"/></svg>Copy</button>
-              <button class="btn btn-secondary" id="tdSave" disabled><svg><use href="#i-download"/></svg>Save as .txt</button>
-              <button class="btn btn-ghost" id="tdHide" disabled><svg><use href="#i-eye"/></svg>Hide</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ File encrypt ============ -->
-      <section class="page" id="page-file-encrypt" data-title="Encrypt File">
-        <div class="page-head"><h1>Encrypt a file</h1><p>Any file type, any size. Files are processed in authenticated 1&nbsp;MiB chunks.</p></div>
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>1 · Select file</h2></div>
-            <label class="drop" id="feDrop">
-              <input type="file" id="feFile" hidden>
-              <svg class="drop-ic"><use href="#i-upload"/></svg>
-              <div class="drop-title">Drop a file here or <u>browse</u></div>
-              <div class="drop-sub" id="feFileInfo">No file selected</div>
-            </label>
-            <div class="card-head mt"><h2>2 · Protection</h2></div>
-            <div class="cred" data-cred="fe" data-purpose="encrypt"></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>3 · Output destination</h2></div>
-            <div class="radio-group" id="feDest">
-              <label class="radio"><input type="radio" name="feDest" value="download" checked><span><b>Download</b><small>Save through your browser's download dialog</small></span></label>
-              <label class="radio"><input type="radio" name="feDest" value="folder"><span><b>Output folder</b><small class="mono-sm" id="feFolder">data/output</small></span></label>
-            </div>
-            <div class="actions">
-              <button class="btn btn-primary btn-wide" id="feBtn" disabled><svg><use href="#i-lock"/></svg>Encrypt file</button>
-            </div>
-            <div class="progress" id="feProg" hidden><div class="bar"></div><span class="progress-label">Uploading…</span></div>
-            <div class="alert" id="feErr" hidden></div>
-            <div class="result" id="feResult" hidden></div>
-            <p class="hint">The encrypted file is named <code>original.ext.cipher</code>. Existing files are never overwritten — a numbered copy is created instead.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ File decrypt ============ -->
-      <section class="page" id="page-file-decrypt" data-title="Decrypt File">
-        <div class="page-head"><h1>Decrypt a file</h1><p>Import a .cipher file, verify its integrity, and recover the original.</p></div>
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>1 · Import encrypted file</h2></div>
-            <label class="drop" id="fdDrop">
-              <input type="file" id="fdFile" hidden accept=".cipher,application/octet-stream">
-              <svg class="drop-ic"><use href="#i-file-open"/></svg>
-              <div class="drop-title">Drop a .cipher file here or <u>browse</u></div>
-              <div class="drop-sub" id="fdFileInfo">No file selected</div>
-            </label>
-            <dl class="kv" id="fdMeta" hidden></dl>
-            <div class="card-head mt"><h2>2 · Credentials</h2></div>
-            <div class="cred" data-cred="fd" data-purpose="decrypt"></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>3 · Recover</h2></div>
-            <div class="radio-group">
-              <label class="radio"><input type="radio" name="fdDest" value="download" checked><span><b>Download</b><small>Save through your browser's download dialog</small></span></label>
-              <label class="radio"><input type="radio" name="fdDest" value="folder"><span><b>Output folder</b><small class="mono-sm" id="fdFolder">data/output</small></span></label>
-            </div>
-            <div class="actions">
-              <button class="btn btn-primary" id="fdBtn" disabled><svg><use href="#i-unlock"/></svg>Decrypt file</button>
-              <button class="btn btn-secondary" id="fdVerify" disabled><svg><use href="#i-shield"/></svg>Verify integrity only</button>
-            </div>
-            <div class="progress" id="fdProg" hidden><div class="bar"></div><span class="progress-label">Uploading…</span></div>
-            <div class="alert" id="fdErr" hidden></div>
-            <div class="result" id="fdResult" hidden></div>
-            <p class="hint">Decrypted data is released only after <b>every</b> chunk passes authentication. A wrong password or a single modified byte produces no output at all.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ Key manager ============ -->
-      <section class="page" id="page-keys" data-title="Key Manager">
-        <div class="page-head"><h1>Key manager</h1><p>Generate, import and back up 256-bit encryption keys.</p></div>
-
-        <div class="card ks-card" id="ksPanel"></div>
-
-        <div class="grid grid-2" id="ksTools">
-          <div class="card">
-            <div class="card-head"><h2>Generate a stored key</h2></div>
-            <p class="muted">Creates 256 bits from the operating system's secure random generator and saves it in your encrypted key store.</p>
-            <div class="field"><label for="kgLabel">Label</label><input id="kgLabel" class="input" maxlength="80" placeholder="e.g. Personal documents"></div>
-            <div class="actions"><button class="btn btn-primary" id="kgBtn"><svg><use href="#i-plus"/></svg>Generate key</button></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>Import a key</h2>
-              <div class="seg" id="kiSeg"><button class="active" data-v="raw">Raw key</button><button data-v="file">Backup file</button></div>
-            </div>
-            <div id="kiRaw">
-              <div class="field"><label for="kiKey">Key (64 hex or 43 base64url characters)</label><input id="kiKey" class="input mono" autocomplete="off" spellcheck="false"></div>
-            </div>
-            <div id="kiFileBox" hidden>
-              <div class="field"><label>Backup file (.cipherkey)</label><label class="file-btn"><input type="file" id="kiFile" accept=".cipherkey" hidden><svg><use href="#i-upload"/></svg><span id="kiFileName">Choose file…</span></label></div>
-              <div class="field"><label for="kiPw">Backup password</label><input id="kiPw" type="password" class="input" autocomplete="off"></div>
-            </div>
-            <div class="field"><label for="kiLabel">Label (optional)</label><input id="kiLabel" class="input" maxlength="80"></div>
-            <div class="actions"><button class="btn btn-primary" id="kiBtn"><svg><use href="#i-upload"/></svg>Import key</button></div>
-          </div>
-        </div>
-
-        <div class="card" id="ksKeysCard">
-          <div class="card-head"><h2>Stored keys</h2><span class="muted small" id="ksCount"></span></div>
-          <div class="table-wrap"><table class="table"><thead><tr><th>Key ID</th><th>Label</th><th>Created</th><th class="right">Actions</th></tr></thead><tbody id="keysBody"></tbody></table></div>
-        </div>
-
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>One-time raw key</h2></div>
-            <p class="muted">Generate a key in this browser (Web Crypto CSPRNG) without storing it — useful for sharing with another CIPHER user through a separate secure channel.</p>
-            <div class="keybox"><code id="rkOut">—</code></div>
-            <div class="meta-line" id="rkId"></div>
-            <div class="actions">
-              <button class="btn btn-secondary" id="rkGen"><svg><use href="#i-refresh"/></svg>Generate</button>
-              <button class="btn btn-secondary" id="rkCopy" disabled><svg><use href="#i-copy"/></svg>Copy</button>
-              <button class="btn btn-ghost" id="rkStore" disabled><svg><use href="#i-plus"/></svg>Add to key store</button>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>Backup procedures</h2></div>
-            <ol class="steps">
-              <li><b>Losing a key means losing the data.</b> There is no recovery, no reset and no back door.</li>
-              <li>For each important key, choose <b>Export</b> and protect the backup with a strong, unique password.</li>
-              <li>Store the <code>.cipherkey</code> file on <b>offline media</b> (USB drive, external disk) kept in a separate physical place.</li>
-              <li>Record the backup password separately — e.g. in a password manager or on paper in a safe.</li>
-              <li>Also back up <code>data/keystore.cipher</code>; it is encrypted with your key-store password.</li>
-              <li><b>Test your backup:</b> import it on another installation and decrypt a sample file.</li>
-              <li>Note the 16-character <b>Key ID</b>: encrypted files record it so you can always tell which key they need.</li>
-            </ol>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ Settings ============ -->
-      <section class="page" id="page-settings" data-title="Settings">
-        <div class="page-head"><h1>Settings</h1><p>Encryption parameters, preferences, storage and security details.</p></div>
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="card-head"><h2>Encryption configuration</h2></div>
-            <div class="field">
-              <label for="sIter">PBKDF2-HMAC-SHA256 iterations</label>
-              <input id="sIter" type="number" class="input" step="10000">
-              <small class="help">Higher is slower to brute-force but slower to unlock. Default 600,000 (OWASP 2023). Range 210,000 – 5,000,000.</small>
-            </div>
-            <div class="field">
-              <label for="sChunk">Chunk size</label>
-              <select id="sChunk" class="input">
-                <option value="64">64 KiB</option><option value="256">256 KiB</option><option value="1024">1 MiB (default)</option><option value="4096">4 MiB</option><option value="16384">16 MiB</option>
-              </select>
-              <small class="help">Each chunk is sealed with its own nonce and authentication tag.</small>
-            </div>
-            <div class="field">
-              <label for="sAutolock">Key store auto-lock (minutes of inactivity)</label>
-              <input id="sAutolock" type="number" class="input" min="1" max="1440">
-            </div>
-            <div class="kv kv-compact">
-              <dt>Cipher</dt><dd>AES-256-GCM, 96-bit nonce, 128-bit tag</dd>
-              <dt>Password KDF</dt><dd>PBKDF2-HMAC-SHA256, 128-bit random salt</dd>
-              <dt>Raw key KDF</dt><dd>HKDF-SHA256, 256-bit random salt</dd>
-              <dt>File format</dt><dd>CIPHER v1 (STREAM chunked AEAD)</dd>
-            </div>
-            <div class="actions"><button class="btn btn-primary" id="sSaveCrypto">Save encryption settings</button></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h2>Application preferences</h2><span class="muted small">Stored in this browser</span></div>
-            <div class="field">
-              <label for="pClip">Clear clipboard after copying</label>
-              <select id="pClip" class="input"><option value="0">Never</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
-            </div>
-            <div class="field">
-              <label for="pDest">Default file destination</label>
-              <select id="pDest" class="input"><option value="download">Download</option><option value="folder">Output folder</option></select>
-            </div>
-            <label class="switch"><input type="checkbox" id="pConfirm"><span class="track"></span><span>Require password confirmation when encrypting</span></label>
-            <label class="switch"><input type="checkbox" id="pAutoHide"><span class="track"></span><span>Clear decrypted text when leaving the page</span></label>
-            <div class="actions"><button class="btn btn-secondary" id="pSave">Save preferences</button></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h2>Storage</h2></div>
-            <div class="field">
-              <label for="sOut">Output folder (absolute path, empty = default)</label>
-              <input id="sOut" class="input mono" placeholder="(default) data/output">
-              <small class="help" id="sOutEff"></small>
-            </div>
-            <label class="switch"><input type="checkbox" id="sLog"><span class="track"></span><span>Keep an activity log (metadata only — never content or passwords)</span></label>
-            <div class="field"><label for="sLogLimit">Activity entries to keep</label><input id="sLogLimit" type="number" class="input" min="10" max="1000"></div>
-            <div class="actions">
-              <button class="btn btn-primary" id="sSaveStorage">Save storage settings</button>
-              <button class="btn btn-ghost danger" id="sClearLog"><svg><use href="#i-trash"/></svg>Clear activity</button>
-            </div>
-            <div class="card-head mt"><h2>Files in output folder</h2><button class="icon-btn" id="sRefresh" title="Refresh"><svg><use href="#i-refresh"/></svg></button></div>
-            <ul class="filelist" id="sFiles"><li class="empty">No files.</li></ul>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h2>Security information</h2></div>
-            <ul class="sec-list">
-              <li><svg><use href="#i-shield"/></svg><span><b>Local only.</b> The server listens on 127.0.0.1 and rejects requests from other sites (Host checks, custom request header, strict CSP).</span></li>
-              <li><svg><use href="#i-shield"/></svg><span><b>Authenticated encryption.</b> AES-256-GCM detects any modification; failures never return partial data.</span></li>
-              <li><svg><use href="#i-shield"/></svg><span><b>Fresh randomness.</b> Every operation uses a new random salt and key, so nonces can never repeat under one key.</span></li>
-              <li><svg><use href="#i-shield"/></svg><span><b>No secret storage.</b> Passwords are never stored or logged; keys are saved only inside the encrypted key store.</span></li>
-              <li><svg><use href="#i-shield"/></svg><span><b>Metadata is protected.</b> The file header is authenticated as associated data.</span></li>
-            </ul>
-            <dl class="kv kv-compact" id="sInfo"></dl>
-            <div class="card-head mt"><h2>Change key store password</h2></div>
-            <div class="field"><label for="cpOld">Current password</label><input id="cpOld" type="password" class="input" autocomplete="current-password"></div>
-            <div class="field"><label for="cpNew">New password</label><input id="cpNew" type="password" class="input" autocomplete="new-password"></div>
-            <div class="actions"><button class="btn btn-secondary" id="cpBtn">Change password</button></div>
-          </div>
-        </div>
-      </section>
-
+    <div class="banner banner-danger" id="offlineBanner" role="alert" hidden>
+      <svg aria-hidden="true"><use href="#i-alert"/></svg>
+      <div><strong>The CIPHER engine is not responding.</strong> It may have been closed or stopped unexpectedly.
+        Nothing can be encrypted or decrypted until it is running again. Start it with <code>start.sh</code> / <code>start.bat</code>
+        (or <code>python3 run.py</code>) and reload this page.</div>
     </div>
-  </main>
-</div>
-
-<!-- Modal -->
-<div class="modal" id="modal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <h3 id="modalTitle"></h3>
-    <div id="modalBody"></div>
-    <div class="actions right">
-      <button class="btn btn-ghost" id="modalCancel">Cancel</button>
-      <button class="btn btn-primary" id="modalOk">OK</button>
-    </div>
+    <main id="main" class="content" tabindex="-1"></main>
   </div>
 </div>
-<div class="toasts" id="toasts" aria-live="polite"></div>
-
-<script src="app.js"></script>
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<noscript><p class="noscript">CIPHER needs JavaScript enabled in this browser tab to show its interface.</p></noscript>
 </body>
 </html>

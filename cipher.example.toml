@@ -1,0 +1,41 @@
+# CIPHER configuration template.
+#
+# Copy this file to `cipher.toml` (in the CIPHER folder) and change what you need.
+# Every option is optional; the values below are the built-in defaults.
+# You never need to edit source code to configure CIPHER.
+#
+# Environment variables CIPHER_PORT, CIPHER_DATA_DIR, CIPHER_LOG_LEVEL and
+# CIPHER_CONFIG (path to another config file) override this file.
+# Command-line options (--port, --data-dir, --config) override everything.
+
+[server]
+# Local port. CIPHER always listens on 127.0.0.1 only; it cannot be reached from the network.
+port = 8765
+# Open the browser automatically when CIPHER starts.
+open_browser = true
+# Require the one-time launch link (protects against other user accounts on this computer).
+# Only disable this on a single-user computer, and never on a shared one.
+require_session_token = true
+
+[storage]
+# Folder for settings, the encrypted key store, logs and the default output folder.
+# Relative paths are relative to the CIPHER folder. Empty = "data".
+data_dir = ""
+
+[limits]
+# Largest file that can be uploaded for encryption or decryption, in MiB (16384 = 16 GiB).
+max_upload_mib = 16384
+# Largest JSON request (text encryption), in MiB.
+max_json_mib = 64
+# File operations that may run at the same time.
+job_workers = 2
+# Minutes a finished result waits for download before its temporary file is deleted.
+result_ttl_minutes = 15
+# Minutes an unused uploaded file is kept before it is deleted.
+upload_ttl_minutes = 60
+
+[logging]
+# debug, info, warning or error. Logs never contain passwords, keys or file contents.
+level = "info"
+# Also write logs to <data_dir>/logs/cipher.log (rotated, at most about 4 MB).
+to_file = true

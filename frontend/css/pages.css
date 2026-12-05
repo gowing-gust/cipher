@@ -1,0 +1,54 @@
+/* Page-specific styles: dashboard, onboarding, keys, help. */
+.hero { position: relative; overflow: hidden; display: flex; gap: 22px; align-items: center; flex-wrap: wrap; padding: 28px;
+  border-radius: calc(var(--radius) + 4px); border: 1px solid var(--border-2);
+  background: radial-gradient(500px 220px at 100% 0%, color-mix(in srgb, var(--accent-2) 28%, transparent), transparent 70%),
+              radial-gradient(420px 200px at 0% 100%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), var(--surface); }
+.hero-logo { width: 64px; height: 64px; }
+.hero h2 { font-size: var(--fs-2xl); margin-bottom: 6px; }
+.hero p { color: var(--text-2); max-width: 640px; }
+.hero-body { flex: 1; min-width: 240px; }
+
+.actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.action { display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); text-decoration: none; transition: transform var(--t-fast), border-color var(--t-fast), background var(--t-fast); }
+.action:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--surface-2); text-decoration: none; }
+.action .a-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; background: var(--accent-soft); color: var(--accent-text); }
+.action .a-title { font-weight: 650; }
+.action .a-sub { color: var(--muted); font-size: var(--fs-xs); }
+
+.status-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.status-list li { display: flex; align-items: flex-start; gap: 10px; font-size: var(--fs-sm); margin: 0; }
+.status-list .dot { margin-top: 7px; }
+.status-list .sl-body { flex: 1; min-width: 0; }
+.status-list .sl-sub { color: var(--muted); font-size: var(--fs-xs); }
+
+/* Onboarding */
+.onboard-icon { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; background: var(--accent-soft);
+  color: var(--accent-text); margin-bottom: 14px; }
+.onboard-icon svg { width: 28px; height: 28px; }
+.onboard h2 { font-size: var(--fs-xl); margin-bottom: 10px; }
+.onboard p, .onboard li { color: var(--text-2); }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.compare > div { padding: 14px; border-radius: var(--radius-sm); background: var(--bg-2); border: 1px solid var(--border-2); font-size: var(--fs-sm); }
+.compare h4 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+@media (max-width: 520px) { .compare { grid-template-columns: 1fr; } }
+
+/* Keys */
+.key-id { font-family: var(--mono); font-size: var(--fs-xs); color: var(--accent-text); background: var(--accent-soft); padding: 2px 7px; border-radius: 5px; }
+.key-item .li-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.secret-box { font-family: var(--mono); font-size: var(--fs-sm); padding: 12px; border-radius: var(--radius-sm); background: #0a1122;
+  border: 1px dashed var(--warn); word-break: break-all; user-select: all; }
+@media (max-width: 620px) { .key-item { flex-wrap: wrap; } .key-item .li-actions { width: 100%; justify-content: flex-start; } }
+
+/* Help */
+.glossary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.glossary > div { padding: 16px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+.glossary h3 { margin-bottom: 6px; color: var(--accent-text); }
+.glossary p { font-size: var(--fs-sm); color: var(--text-2); }
+details.faq { border-bottom: 1px solid var(--border); padding: 12px 0; }
+details.faq summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+details.faq summary::after { content: "+"; color: var(--muted); font-weight: 700; }
+details.faq[open] summary::after { content: "–"; }
+details.faq > div { color: var(--text-2); font-size: var(--fs-sm); padding-top: 8px; }
+.protect { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .protect { grid-template-columns: 1fr; } }
