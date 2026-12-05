@@ -14,12 +14,14 @@ The Apple silicon and Intel builds are separate, not a universal binary. Each ru
 ## Build locally
 
 ```bash
-./setup.sh                                   # Windows: setup.bat
-.venv/bin/python -m pip install -r packaging/requirements-build.txt
-.venv/bin/python packaging/build_desktop.py --archive
-.venv/bin/python packaging/smoke_test.py packaging/dist/cipher/cipher      # Linux / Windows (cipher.exe)
-.venv/bin/python packaging/smoke_test.py packaging/dist/CIPHER.app/Contents/MacOS/CIPHER   # macOS
+python3.13 -m venv .buildenv                 # any Python 3.11–3.14
+.buildenv/bin/python -m pip install -r requirements.lock -r packaging/requirements-build.txt
+.buildenv/bin/python packaging/build_desktop.py --archive
+python3 packaging/smoke_test.py packaging/dist/cipher/cipher      # Linux / Windows (cipher.exe)
+python3 packaging/smoke_test.py packaging/dist/CIPHER.app/Contents/MacOS/CIPHER   # macOS
 ```
+
+**Build with Python 3.11–3.14.** CI builds with Python 3.13. On Windows with Python 3.15, pip installs `cryptography`'s new `abi3.abi3t` wheel, and PyInstaller 6.22 cannot resolve its `python3t.dll` dependency. The resulting executable then fails at start-up with "DLL load failed while importing _rust". CI found this, and `smoke_test.py` catches it. Running CIPHER **from source** on Python 3.15 is not affected.
 
 `build_desktop.py` bundles:
 

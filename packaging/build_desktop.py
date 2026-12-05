@@ -119,6 +119,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build a standalone CIPHER package")
     ap.add_argument("--archive", action="store_true", help="also create a release .zip")
     a = ap.parse_args()
+    if sys.platform == "win32" and sys.version_info >= (3, 15):
+        # Observed in CI: cryptography's abi3.abi3t wheel needs python3t.dll, which PyInstaller
+        # 6.22 cannot resolve, so the built executable fails at start-up. See BUILDING.md.
+        print("Build with Python 3.11-3.14 on Windows: the package built with Python 3.15 does not start.",
+              file=sys.stderr)
+        return 2
     try:
         import PyInstaller.__main__ as pyi
     except ImportError:

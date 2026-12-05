@@ -88,8 +88,16 @@ jobs:
       # ---- 3. build the standalone package ---------------------------------------
       - name: Build package
         run: |
-          "$VPY" -m pip install -r packaging/requirements-build.txt
-          "$VPY" packaging/build_desktop.py --archive
+          # Packages are always built with the pinned Python from setup-python (3.13), in a clean
+          # environment. The source install above may use a newer system Python (on Windows,
+          # `py -3` picks the newest one, e.g. 3.15), whose abi3t cryptography wheel PyInstaller
+          # cannot bundle yet (unresolved python3t.dll).
+          python -m venv .buildenv
+          if [ "${{ matrix.platform }}" = windows ]; then BPY="$ROOT/.buildenv/Scripts/python.exe"; else BPY="$ROOT/.buildenv/bin/python"; fi
+          "$BPY" -m pip install -r requirements.lock -r packaging/requirements-build.txt
+          "$BPY" -c "import platform, sys; print('build python', sys.version)" | tee reports/build-environment.txt
+          "$BPY" -m pip freeze | tee -a reports/build-environment.txt
+          "$BPY" packaging/build_desktop.py --archive
 
       - name: Locate the executable
         run: |

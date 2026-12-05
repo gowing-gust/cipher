@@ -17,3 +17,4 @@ dist/
 packaging/build/
 packaging/dist/
 *.spec.bak
+.buildenv/
