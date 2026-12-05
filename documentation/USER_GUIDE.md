@@ -153,6 +153,36 @@ Lists recent operations with their result, mode, size, key ID and time. It never
 
 Shows the version, the self-test result, platform and library versions. It also contains this guide and all other documentation (security, cryptographic design, threat model, limitations, file format, and more), read from the copy bundled with the application, so it works offline.
 
+## Assurance (security self-audit)
+
+The **Assurance** group in the sidebar runs CIPHER's built-in security auditor and shows its results. Everything
+on these pages comes from a recorded audit. Click an audit ID to see the exact check results and evidence. The
+auditor is described in full in [ASSURANCE.md](ASSURANCE.md).
+
+- **Security assurance** shows the latest audit, the internal assurance level and the criteria behind it,
+  unresolved findings by severity, and each area (encryption, authentication, dependencies, configuration, code,
+  independent tools). It also shows remediation progress, the audit history, and whether an external assessment
+  has been recorded. **Start audit** runs a new one. Tick **Query online vulnerability databases** only if you agree
+  to send package names and versions to api.osv.dev and pypi.org; nothing else is sent. Tick **Run the regression
+  test suite** to also run the project's tests (only in a source checkout). **Use independent tools if installed**
+  runs bandit and ruff when they are available.
+- **Findings** lists every finding, with filters. Open a finding to see its evidence, impact, how to reproduce
+  it, remediation guidance and history. You can mark a finding as a false positive or an accepted risk only with
+  a written justification. Neither status resolves it; only a later audit in which the check passes does.
+- **Audit reports** lists every audit, downloads the signed JSON or PDF report, and verifies the audit database.
+- **Framework mapping** shows how the latest results map to OWASP ASVS, OWASP Top 10, NIST CSF 2.0, NIST SSDF,
+  ISO/IEC 27001 Annex A and NIST crypto guidance. A mapping is not compliance.
+- **Monitoring** turns scheduled audits and change detection on or off, lists notifications, and records external
+  assessments.
+
+A packaged installation can run the code, cryptography, access-control and configuration checks. It cannot run
+the project test suite or pip-audit, and it can run bandit only if bandit is installed on your system. Without
+the online option the audit is shown as **incomplete**, because no vulnerability data was checked. That is
+expected, and it is not an error.
+
+**The assurance level is an internal self-assessment. It is not a certification**, and Level 4 ("External") can
+never be awarded by CIPHER itself.
+
 ## Troubleshooting
 
 | Message | What to do |
@@ -164,6 +194,7 @@ Shows the version, the self-test result, platform and library versions. It also 
 | SmartScreen / Gatekeeper warning on first start | Expected: the packages are not commercially signed. See INSTALLATION.md. |
 | Too many attempts | Wait the number of seconds shown, then try again |
 | Not enough disk space | Free space; CIPHER needs about twice the file size during an operation |
+| Audit shown as incomplete | A required check did not run (usually: online vulnerability lookup not enabled). Open the audit to see which check, and why. |
 | Your session has expired | CIPHER was restarted. Open the new link from the console window or terminal. |
 
 ## Glossary

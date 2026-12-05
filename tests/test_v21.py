@@ -344,12 +344,24 @@ def test_no_outbound_network_during_full_workflow(client, monkeypatch):
 
 
 def test_backend_has_no_network_client_code():
-    """Static check: no HTTP/socket client libraries are imported by the application code."""
+    """Static check (AST): no network client module is imported by application code.
+
+    The single exception is backend/audit/netclient.py, the optional, off-by-default
+    online dependency lookup of the security auditor (see test_audit_core.py → test_network_client_is_disabled_unless_explicitly_enabled).
+    """
+    import ast
     root = Path(__file__).resolve().parents[1] / "backend"
-    banned = ("import requests", "import httpx", "import urllib.request", "from urllib.request",
-              "import http.client", "from http.client", "import aiohttp", "socket.create_connection",
-              "import smtplib", "import ftplib")
-    hits = [(p.name, b) for p in root.rglob("*.py") for b in banned if b in p.read_text("utf-8")]
+    banned = ("requests", "httpx", "urllib.request", "http.client", "aiohttp", "smtplib", "ftplib", "urllib3", "websockets")
+    allowed = {root / "audit" / "netclient.py"}
+    hits = []
+    for p in root.rglob("*.py"):
+        tree = ast.parse(p.read_text("utf-8"))
+        for node in ast.walk(tree):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
+                [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+            hits += [(p.name, n) for n in names if any(n == b or n.startswith(b + ".") for b in banned) and p not in allowed]
+            if isinstance(node, ast.Attribute) and node.attr == "create_connection":
+                hits.append((p.name, "create_connection"))
     assert hits == []
 
 

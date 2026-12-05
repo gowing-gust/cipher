@@ -83,3 +83,15 @@ details.faq > div { color: var(--text-2); font-size: var(--fs-sm); padding-top: 
 .md-table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 .md-table th, .md-table td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; vertical-align: top; }
 .md-table th { background: var(--surface-2); }
+
+/* Assurance (security audit) pages */
+.table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.table th { text-align: left; color: var(--muted); font-weight: 600; font-size: var(--fs-xs); padding: 8px 10px; border-bottom: 1px solid var(--border-2); }
+.table td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.table code { word-break: break-all; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.assur-level { font-size: var(--fs-xl); font-weight: 700; color: var(--strong); margin: 0 0 6px; }
+pre.evidence { max-height: 320px; overflow: auto; font-family: var(--mono); font-size: var(--fs-xs); background: var(--well); padding: 10px;
+  border-radius: var(--radius-sm); white-space: pre-wrap; word-break: break-word; }
+.mt { margin-top: 12px; }
+.table .nowrap { white-space: nowrap; }

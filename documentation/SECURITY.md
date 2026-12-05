@@ -55,7 +55,7 @@ Each encryption creates a fresh random salt, and therefore a fresh per-container
 - Every API call must carry `X-Cipher-Client: 1`. With no CORS headers, other websites cannot send it. The only exceptions are the two download endpoints that browsers open directly, which carry their own unguessable single-purpose token.
 - A strict Content-Security-Policy is set: `default-src 'self'`, no inline scripts or styles, no `eval`, `frame-ancestors 'none'`, `form-action 'none'`. CIPHER also sends `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, COOP and CORP `same-origin`, and a restrictive `Permissions-Policy`. API responses use `Cache-Control: no-store`. A browser test checks that the UI works under the real CSP.
 - **Size limits.** JSON bodies are limited to 64 MiB and uploads to 16 GiB by default. Oversized requests get HTTP 413 before they are fully read.
-- No external fonts, scripts, CDNs or telemetry are used, and CIPHER works offline.
+- No external fonts, scripts, CDNs or telemetry are used, and CIPHER works offline. The only outbound connection CIPHER can make is the security auditor's opt-in vulnerability lookup (see below).
 - CIPHER refuses to run as root unless you pass `--allow-root`. It sets `umask 077`. Private data folders are mode 0700 and files are mode 0600. A user-chosen output folder keeps its existing permissions. **On Windows** there are no POSIX mode bits. The data folder `%APPDATA%\CIPHER` is protected by the user profile's default access control list, which gives access to your account, SYSTEM and administrators, but not to other standard users. CIPHER does not set its own ACLs, and the permission tests are skipped on Windows (see TESTING.md).
 
 ## Filesystem safety
@@ -93,7 +93,7 @@ The following areas should be examined by an independent security professional b
 
 ## Dependencies
 
-CIPHER uses these third-party packages at run time (exact versions in `requirements.lock`). None of them is used to send data anywhere, and CIPHER contains no network client code (`tests/test_v21.py::test_backend_has_no_network_client_code`).
+CIPHER uses these third-party packages at run time (exact versions in `requirements.lock`). None of them is used to send data anywhere. Apart from the opt-in dependency lookup of the security auditor (`backend/audit/netclient.py`), CIPHER contains no network client code (`tests/test_v21.py::test_backend_has_no_network_client_code`).
 
 | Package | Why |
 |---|---|
@@ -106,6 +106,26 @@ CIPHER uses these third-party packages at run time (exact versions in `requireme
 | `opentelemetry-api` | **A required dependency of FastAPI ≥ 0.16x.** This is only the tracing *API*. No OpenTelemetry SDK and no exporter is installed, so every tracing call does nothing and nothing is collected or sent. CIPHER does not configure tracing. |
 
 The packaged builds also contain PyInstaller's bootloader and a copy of Python. CI runs `pip-audit` against `requirements.lock` and the build tools on every platform. Results are in [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md).
+
+## Security self-audit (2.2)
+
+CIPHER 2.2 can audit itself: see [ASSURANCE.md](ASSURANCE.md). The latest results, and an honest list of what is
+verified, what is not, and what needs an independent professional, are in
+[SECURITY_ASSESSMENT_2.2.md](SECURITY_ASSESSMENT_2.2.md). The self-audit is an internal assessment. It is not a
+certification, and it does not replace the professional review listed above.
+
+New attack surface added by the auditor, and how it is limited:
+
+- **Network:** `backend/audit/netclient.py` can contact `api.osv.dev` and `pypi.org` over verified HTTPS. It
+  refuses to run unless the audit was explicitly started with the online option, refuses redirects, and sends
+  package names and versions only. With the online option, pip-audit (a third-party tool, if installed) also
+  queries its vulnerability service itself, with package names and versions only.
+- **Processes:** bandit, ruff, pip-audit, pytest and git are started with fixed argument lists and no shell.
+- **Code changes:** only from the command line, with `--approve`. Changes to security-critical files also need
+  `--approve-security-critical`. Each change goes on a separate git branch, is tested before and after, and is
+  reverted if verification fails.
+- **The audit signing key** is stored apart from the encryption key store. It protects the integrity of the audit
+  history only; it is never used for user data.
 
 ## Reporting issues
 

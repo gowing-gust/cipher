@@ -166,6 +166,27 @@ def smoke(exe: str) -> None:
             job = run_job(c, "/api/v1/decrypt/file", {"upload_id": up3["upload_id"], "credential": cred})
             check(job["state"] == "failed" and "download_url" not in job, f"truncated file refused ({job['error']['code']})")
 
+            # Built-in security auditor (offline; inspects the bundled source copy)
+            c.call("POST", "/api/v1/audit/run", {"external_tools": False}, expect=202)
+            for _ in range(600):
+                prog = c.call("GET", "/api/v1/audit/progress")["data"]
+                if not prog["running"]:
+                    break
+                time.sleep(0.5)
+            check(not prog.get("error"), f"security self-audit ran in the package ({prog.get('error') or prog.get('last_audit_id')})")
+            ov = c.call("GET", "/api/v1/audit/overview")["data"]
+            run = c.call("GET", f"/api/v1/audit/runs/{ov['latest']['audit_id']}")["data"]
+            inv = run["checks"]["inventory.files"]
+            man = inv["evidence"].get("manifest", {})
+            check(inv["result"] == "pass" and man.get("matches") is True,
+                  f"auditor inspected {len(inv['evidence'].get('files', []))} bundled source files; manifest matches")
+            check(run["checks"]["crypto.tamper_every_byte"]["result"] == "pass", "auditor crypto tests pass in the package")
+            check(ov["latest"]["assurance"]["level"] < 4 and not ov["latest"]["complete"],
+                  "offline audit is reported as incomplete (dependency vulnerability data not available offline)")
+            check(c.call("GET", "/api/v1/audit/chain")["data"]["valid"] is True, "audit database chain verifies")
+            pdf = c.call("GET", "/api/v1/audit/report.pdf")
+            check(isinstance(pdf, bytes) and pdf.startswith(b"%PDF"), "PDF audit report generated")
+
             c.call("POST", "/api/v1/shutdown")
             code = proc.wait(30)
             check(code == 0, "quit through the API; process exited with status 0")

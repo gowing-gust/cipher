@@ -96,6 +96,13 @@ jobs:
           "$VPY" -m pip_audit -r requirements.lock --desc 2>&1 | tee reports/pip-audit-runtime.txt
           "$VPY" -m pip_audit -r packaging/requirements-build.txt 2>&1 | tee reports/pip-audit-build.txt
 
+      - name: CIPHER security self-audit (blocks the release on incomplete audits or open critical/high findings)
+        run: |
+          set -o pipefail
+          "$VPY" -m backend.audit --data-dir "$RUNNER_TEMP/cipher-audit" run --trigger ci --online --tests \
+            --json reports/cipher-audit.json --pdf reports/cipher-audit.pdf 2>&1 | tee reports/cipher-audit.txt
+          "$VPY" -m backend.audit --data-dir "$RUNNER_TEMP/cipher-audit" verify-chain | tee -a reports/cipher-audit.txt
+
       # ---- 3. build the standalone package ---------------------------------------
       - name: Build package
         run: |

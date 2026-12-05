@@ -1,9 +1,15 @@
-# Known Limitations (v2.1)
+# Known Limitations (v2.2)
 
 This is an honest list of what CIPHER does **not** do, or does only partially.
 
 ## Assurance
 - **No independent security audit or certification.** The design uses standard primitives and is covered by an extensive automated test suite, but no third party has reviewed it. See `SECURITY.md` → "Items needing professional review".
+
+- **The security self-audit is not independent.** The auditor was written by the same authors, with the same tools, as the application it checks. Passing checks show only that those specific checks passed; they do not show that no vulnerabilities exist. Its internal levels are not certifications. See [SECURITY_ASSESSMENT_2.2.md](SECURITY_ASSESSMENT_2.2.md).
+- **Audit history:** truncation of the newest records cannot be detected without an external copy of the last hash. The audit signing key is protected by file permissions only (not encrypted, no hardware storage), and the auditor does not inspect Windows ACLs.
+- **Audits in a packaged build** cannot run the test suite or pip-audit, and run bandit only if it is installed on the system. Offline audits are always incomplete, because no vulnerability data is checked. The bundled source copy is compared with its build manifest, but that does not prove the executable was built from it.
+- **The auditor's scanners are heuristics.** The JavaScript, HTML and CSS rules are line patterns, not a parser. Constant-time behaviour, memory erasure and random-number quality are always reported as unverified.
+- **Monitoring** runs only while CIPHER is running, and notifications appear only in CIPHER (no e-mail or webhooks).
 
 ## Cryptography
 - **Argon2id slows guessing but does not stop it.** At the default 64 MiB and 3 passes, each guess costs about 0.1 s on a desktop CPU. A short or common password can still be guessed offline. Files encrypted with PBKDF2 (versions before 2.1, or when PBKDF2 is chosen) are not memory-hard; re-encrypt them to move them to Argon2id.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cipher-local"
-version = "2.1.0"
+version = "2.2.0"
 description = "Local, standalone AES-256-GCM text and file encryption with a desktop-style web interface"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -17,13 +17,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "httpx", "ruff", "mypy", "playwright"]
+dev = ["pytest", "pytest-cov", "httpx", "ruff", "mypy", "playwright", "hypothesis", "bandit"]
 
 [project.scripts]
 cipher = "backend.launcher:main"
 
 [tool.setuptools]
-packages = ["backend", "backend.core", "backend.services", "backend.api"]
+packages = ["backend", "backend.core", "backend.services", "backend.api", "backend.audit"]
+
+[tool.setuptools.package-data]
+"backend.audit" = ["policy.json", "frameworks.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

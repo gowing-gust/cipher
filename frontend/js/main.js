@@ -16,6 +16,11 @@ const pages = {
   "security-settings": () => import("./pages/security-settings.js"),
   "app-settings": () => import("./pages/app-settings.js"),
   activity: () => import("./pages/activity.js"),
+  audit: () => import("./pages/audit.js"),
+  "audit-findings": () => import("./pages/audit-findings.js"),
+  "audit-runs": () => import("./pages/audit-runs.js"),
+  "audit-frameworks": () => import("./pages/audit-frameworks.js"),
+  "audit-monitor": () => import("./pages/audit-monitor.js"),
   about: () => import("./pages/about.js"),
   help: () => import("./pages/help.js"),
 };

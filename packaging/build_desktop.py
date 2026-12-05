@@ -40,6 +40,30 @@ def platform_tag() -> str:
     return f"{system}-{arch}"
 
 
+def stage_source() -> Path:
+    """Copy the tracked source files into the bundle so the built-in security auditor can inspect them.
+
+    SOURCE_MANIFEST.json records their SHA-256 hashes; the auditor reports any difference. This shows that the
+    bundled copy is unchanged since the build; it does NOT prove the compiled program was built from it.
+    """
+    import json
+
+    from backend.audit.inventory import MANIFEST_NAME, make_manifest
+    out = HERE / "build" / "source"
+    shutil.rmtree(out, ignore_errors=True)
+    listing = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout  # noqa: S603, S607
+    files = [f for f in listing.split("\0") if f and (ROOT / f).is_file()
+             and not f.startswith("documentation/screenshots/") and not f.endswith((".png", ".icns", ".ico"))]
+    for rel in files:
+        dest = out / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, dest)
+    from backend.audit.inventory import build_inventory
+    audited = [f.path for f in build_inventory(out).files]  # the files the auditor will inspect (policy exclusions applied)
+    (out / MANIFEST_NAME).write_text(json.dumps(make_manifest(out, audited), indent=1, sort_keys=True), "utf-8")
+    return out
+
+
 def pyinstaller_args() -> list[str]:
     sep = os.pathsep  # ';' on Windows, ':' elsewhere
     args = [
@@ -53,10 +77,25 @@ def pyinstaller_args() -> list[str]:
         "--add-data", f"{ROOT / 'cipher.example.toml'}{sep}.",
         "--add-data", f"{ROOT / 'README.md'}{sep}.",
         "--add-data", f"{ROOT / 'LICENSE'}{sep}.",
+        "--add-data", f"{ROOT / 'backend' / 'audit' / 'policy.json'}{sep}backend/audit",
+        "--add-data", f"{ROOT / 'backend' / 'audit' / 'frameworks.json'}{sep}backend/audit",
+        "--add-data", f"{stage_source()}{sep}source",
         "--collect-submodules", "uvicorn",
+        "--collect-submodules", "backend.audit",
         "--hidden-import", "multipart",
         "--paths", str(ROOT),
     ]
+    # Package metadata of every locked runtime dependency, so the built-in auditor can compare the
+    # bundled versions with requirements.lock and list them in the SBOM.
+    from importlib import metadata
+    for line in (ROOT / "requirements.lock").read_text("utf-8").splitlines():
+        name = line.split("==", 1)[0].strip()
+        if "==" in line and not line.lstrip().startswith("#"):
+            try:
+                metadata.version(name)
+            except metadata.PackageNotFoundError:
+                continue  # platform-specific dependency not installed on this platform
+            args += ["--copy-metadata", name]
     # In-app documentation (About & documentation page). Screenshots are not bundled.
     for doc in sorted((ROOT / "documentation").glob("*.md")):
         args += ["--add-data", f"{doc}{sep}documentation"]

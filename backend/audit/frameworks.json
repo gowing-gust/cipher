@@ -1,0 +1,2057 @@
+{
+ "description": "Mapping of CIPHER's technical controls to framework requirements. A mapping is not compliance: statuses are computed from audit evidence. ASVS requirement texts are quoted from OWASP ASVS 5.0.0 (CC BY-SA 4.0, https://github.com/OWASP/ASVS). Other entries are short paraphrased titles.",
+ "sources": {
+  "OWASP ASVS 5.0.0": "https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en",
+  "OWASP Top 10:2025": "https://top10.owasp.org/2025/",
+  "NIST CSF 2.0": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf",
+  "NIST SSDF SP 800-218": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-218.pdf",
+  "ISO/IEC 27001:2022 Annex A": "https://www.iso.org/standard/27001",
+  "NIST cryptographic guidance": "https://csrc.nist.gov/publications/sp800"
+ },
+ "controls": [
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-1.2.1",
+   "requirement": "Verify that output encoding for an HTTP response, HTML document, or XML document is relevant for the context required, such as encoding the relevant characters for HTML elements, HTML attributes, HTML comments, CSS, or HTTP header fields, to avoid changing the message or document structure.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code"
+   ],
+   "note": "Frontend builds DOM with esc()/textContent; SAST reports HTML sinks for review. No server-side templating.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-1.3.12",
+   "requirement": "Verify that regular expressions are free from elements causing exponential backtracking, and ensure untrusted input is sanitized to mitigate ReDoS or Runaway Regex attacks.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Regexes are fixed literals; no user-supplied patterns. No ReDoS-specific analysis performed.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-2.2.1",
+   "requirement": "Verify that input is validated to enforce business or functional expectations for that input. This should either use positive validation against an allow list of values, patterns, and ranges, or be based on comparing the input to an expected structure and logical limits according to predefined rules. For L1, this can focus on input which is used to make specific business or security decisions. For L2 and up, this should apply to all input.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "Pydantic models with bounds validate every JSON body; sizes limited.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-3.4.3",
+   "requirement": "Verify that HTTP responses include a Content-Security-Policy response header field which defines directives to ensure the browser only loads and executes trusted content or resources, in order to limit execution of malicious JavaScript. As a minimum, a global policy must be used which includes the directives object-src 'none' and base-uri 'none' and defines either an allowlist or uses nonces or hashes. For an L3 application, a per-response policy with nonces or hashes must be defined.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.security_headers",
+    "access.live_headers"
+   ],
+   "note": "Strict CSP; see access.live_headers for responses that lack it.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-3.4.4",
+   "requirement": "Verify that all HTTP responses contain an 'X-Content-Type-Options: nosniff' header field. This instructs browsers not to use content sniffing and MIME type guessing for the given response, and to require the response's Content-Type header field value to match the destination resource. For example, the response to a request for a style is only accepted if the response's Content-Type is 'text/css'. This also enables the use of the Cross-Origin Read Blocking (CORB) functionality by the browser.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.security_headers",
+    "access.live_headers"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-3.4.6",
+   "requirement": "Verify that the web application uses the frame-ancestors directive of the Content-Security-Policy header field for every HTTP response to ensure that it cannot be embedded by default and that embedding of specific resources is allowed only when necessary. Note that the X-Frame-Options header field, although supported by browsers, is obsolete and may not be relied upon.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.security_headers",
+    "access.live_headers"
+   ],
+   "note": "frame-ancestors 'none'.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-3.5.1",
+   "requirement": "Verify that, if the application does not rely on the CORS preflight mechanism to prevent disallowed cross-origin requests to use sensitive functionality, these requests are validated to ensure they originate from the application itself. This may be done by using and validating anti-forgery tokens or requiring extra HTTP header fields that are not CORS-safelisted request-header fields. This is to defend against browser-based request forgery attacks, commonly known as cross-site request forgery (CSRF).",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.csrf_header",
+    "access.host_cors"
+   ],
+   "note": "No CORS; state-changing requests need a custom header and SameSite=Strict cookie.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-3.5.2",
+   "requirement": "Verify that, if the application relies on the CORS preflight mechanism to prevent disallowed cross-origin use of sensitive functionality, it is not possible to call the functionality with a request which does not trigger a CORS-preflight request. This may require checking the values of the 'Origin' and 'Content-Type' request header fields or using an extra header field that is not a CORS-safelisted header-field.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.host_cors"
+   ],
+   "note": "No CORS headers are ever emitted.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-4.1.1",
+   "requirement": "Verify that every HTTP response with a message body contains a Content-Type header field that matches the actual content of the response, including the charset parameter to specify safe character encoding (e.g., UTF-8, ISO-8859-1) according to IANA Media Types, such as \"text/\", \"/+xml\" and \"/xml\".",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "access.live_headers"
+   ],
+   "note": "Framework sets Content-Type; not verified for every response body.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-5.2.1",
+   "requirement": "Verify that the application will only accept files of a size which it can process without causing a loss of performance or a denial of service attack.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "Upload and JSON size limits enforced.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-5.3.1",
+   "requirement": "Verify that files uploaded or generated by untrusted input and stored in a public folder, are not executed as server-side program code when accessed directly with an HTTP request.",
+   "asvs_level": 1,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "CIPHER never executes or serves user files from a public folder."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-5.3.2",
+   "requirement": "Verify that when the application creates file paths for file operations, instead of user-submitted filenames, it uses internally generated or trusted data, or if user-submitted filenames or file metadata must be used, strict validation and sanitization must be applied. This is to protect against path traversal, local or remote file inclusion (LFI, RFI), and server-side request forgery (SSRF) attacks.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.downloads_paths"
+   ],
+   "note": "Server-generated names; traversal attempts are rejected.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.1",
+   "requirement": "Verify that user set passwords are at least 8 characters in length although a minimum of 15 characters is strongly recommended.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.password_policy"
+   ],
+   "note": "Minimum 8 characters enforced; 15 is not enforced (recommended in the UI).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.2",
+   "requirement": "Verify that users can change their password.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Key-store password change exists (routes_keys change-password).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.3",
+   "requirement": "Verify that password change functionality requires the user's current and new password.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "change_password requires the current and the new password.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.4",
+   "requirement": "Verify that passwords submitted during account registration or password change are checked against an available set of, at least, the top 3000 passwords which match the application's password policy, e.g. minimum length.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "not_implemented",
+   "checks": [],
+   "note": "No breached/common-password list is checked. Deficiency.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.8",
+   "requirement": "Verify that the application verifies the user's password exactly as received from the user, without any modifications such as truncation or case transformation.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.wrong_secret"
+   ],
+   "note": "Passwords are used exactly as entered (UTF-8 bytes, no truncation).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.2.9",
+   "requirement": "Verify that passwords of at least 64 characters are permitted.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.password_policy"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-6.3.1",
+   "requirement": "Verify that controls to prevent attacks such as credential stuffing and password brute force are implemented according to the application's security documentation.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.unlock_throttle"
+   ],
+   "note": "Exponential back-off after 3 failed unlocks. Offline brute force against a stolen file is limited only by the KDF.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-7.2.1",
+   "requirement": "Verify that the application performs all session token verification using a trusted, backend service.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "Session verified by the local backend middleware.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-7.2.3",
+   "requirement": "Verify that if reference tokens are used to represent user sessions, they are unique and generated using a cryptographically secure pseudo-random number generator (CSPRNG) and possess at least 128 bits of entropy.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.session_token"
+   ],
+   "note": "secrets.token_urlsafe(32).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-8.2.1",
+   "requirement": "Verify that the application ensures that function-level access is restricted to consumers with explicit permissions.",
+   "asvs_level": 1,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "Single-user local application: there are no roles. Access is all-or-nothing via the session token."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-8.3.1",
+   "requirement": "Verify that the application enforces authorization rules at a trusted service layer and doesn't rely on controls that an untrusted consumer could manipulate, such as client-side JavaScript.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "All checks are server-side.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.1.1",
+   "requirement": "Verify that there is a documented policy for management of cryptographic keys and a cryptographic key lifecycle that follows a key management standard such as NIST SP 800-57. This should include ensuring that keys are not overshared (for example, with more than two entities for shared secrets and more than one entity for private keys).",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Key lifecycle documented in CRYPTOGRAPHY.md; not formally aligned to SP 800-57.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.1.2",
+   "requirement": "Verify that a cryptographic inventory is performed, maintained, regularly updated, and includes all cryptographic keys, algorithms, and certificates used by the application. It must also document where keys can and cannot be used in the system, and the types of data that can and cannot be protected using the keys.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms",
+    "crypto.library"
+   ],
+   "note": "Algorithms enumerated by the crypto audit; key inventory is in the key store.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.1.3",
+   "requirement": "Verify that cryptographic discovery mechanisms are employed to identify all instances of cryptography in the system, including encryption, hashing, and signing operations.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms",
+    "sast.code"
+   ],
+   "note": "Static discovery of cryptographic calls.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.1.4",
+   "requirement": "Verify that a cryptographic inventory is maintained. This must include a documented plan that outlines the migration path to new cryptographic standards, such as post-quantum cryptography, in order to react to future threats.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "No documented post-quantum migration plan beyond format versioning.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.2.1",
+   "requirement": "Verify that industry-validated implementations (including libraries and hardware-accelerated implementations) are used for cryptographic operations.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.library",
+    "crypto.kat"
+   ],
+   "note": "pyca/cryptography (OpenSSL). Not a FIPS-validated module.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.2.2",
+   "requirement": "Verify that the application is designed with crypto agility such that random number, authenticated encryption, MAC, or hashing algorithms, key lengths, rounds, ciphers and modes can be reconfigured, upgraded, or swapped at any time, to protect against cryptographic breaks. Similarly, it must also be possible to replace keys and passwords and re-encrypt data. This will allow for seamless upgrades to post-quantum cryptography (PQC), once high-assurance implementations of approved PQC schemes or standards are widely available.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.downgrade"
+   ],
+   "note": "Versioned container format with algorithm identifiers.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.2.3",
+   "requirement": "Verify that all cryptographic primitives utilize a minimum of 128-bits of security based on the algorithm, key size, and configuration. For example, a 256-bit ECC key provides roughly 128 bits of security where RSA requires a 3072-bit key to achieve 128 bits of security.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": "AES-256, SHA-256, Ed25519 (audit signing).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.2.4",
+   "requirement": "Verify that all cryptographic operations are constant-time, with no 'short-circuit' operations in comparisons, calculations, or returns, to avoid leaking information.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.constant_time"
+   ],
+   "note": "Delegated to OpenSSL; not measured (unverified).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.2.5",
+   "requirement": "Verify that all cryptographic modules fail securely, and errors are handled in a way that does not enable vulnerabilities, such as Padding Oracle attacks.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.tamper_every_byte",
+    "crypto.malformed_fuzz",
+    "access.fail_closed"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.3.1",
+   "requirement": "Verify that insecure block modes (e.g., ECB) and weak padding schemes (e.g., PKCS#1 v1.5) are not used.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.3.2",
+   "requirement": "Verify that only approved ciphers and modes such as AES with GCM are used.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms",
+    "crypto.kat"
+   ],
+   "note": "AES-256-GCM only.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.3.3",
+   "requirement": "Verify that encrypted data is protected against unauthorized modification preferably by using an approved authenticated encryption method or by combining an approved encryption method with an approved MAC algorithm.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.tamper_every_byte",
+    "crypto.truncation"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.3.4",
+   "requirement": "Verify that nonces, initialization vectors, and other single-use numbers are not used for more than one encryption key and data-element pair. The method of generation must be appropriate for the algorithm being used.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.nonce_salt"
+   ],
+   "note": "Random nonce prefix plus a chunk counter under a per-file key derived with a fresh salt.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.3.5",
+   "requirement": "Verify that any combination of an encryption algorithm and a MAC algorithm is operating in encrypt-then-MAC mode.",
+   "asvs_level": 3,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "AEAD (GCM) only; no separate encryption+MAC composition."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.4.1",
+   "requirement": "Verify that only approved hash functions are used for general cryptographic use cases, including digital signatures, HMAC, KDF, and random bit generation. Disallowed hash functions, such as MD5, must not be used for any cryptographic purpose.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.4.2",
+   "requirement": "Verify that passwords are stored using an approved, computationally intensive, key derivation function (also known as a \"password hashing function\"), with parameter settings configured based on current guidance. The settings should balance security and performance to make brute-force attacks sufficiently challenging for the required level of security.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.kdf_parameters"
+   ],
+   "note": "Argon2id/PBKDF2; settings accept values below OWASP minimums (see findings).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.4.3",
+   "requirement": "Verify that hash functions used in digital signatures, as part of data authentication or data integrity are collision resistant and have appropriate bit-lengths. If collision resistance is required, the output length must be at least 256 bits. If only resistance to second pre-image attacks is required, the output length must be at least 128 bits.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.4.4",
+   "requirement": "Verify that the application uses approved key derivation functions with key stretching parameters when deriving secret keys from passwords. The parameters in use must balance security and performance to prevent brute-force attacks from compromising the resulting cryptographic key.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.kdf_parameters"
+   ],
+   "note": "As 11.4.2.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.5.1",
+   "requirement": "Verify that all random numbers and strings which are intended to be non-guessable must be generated using a cryptographically secure pseudo-random number generator (CSPRNG) and have at least 128 bits of entropy. Note that UUIDs do not respect this condition.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms",
+    "config.session_token"
+   ],
+   "note": "os.urandom / secrets.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.5.2",
+   "requirement": "Verify that the random number generation mechanism in use is designed to work securely, even under heavy demand.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.rng_quality"
+   ],
+   "note": "Relies on the OS CSPRNG; quality not testable here (unverified).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.6.1",
+   "requirement": "Verify that only approved cryptographic algorithms and modes of operation are used for key generation and seeding, and digital signature generation and verification. Key generation algorithms must not generate insecure keys vulnerable to known attacks, for example, RSA keys which are vulnerable to Fermat factorization.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": "Keys from the OS CSPRNG; Ed25519 for audit signatures.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.6.2",
+   "requirement": "Verify that approved cryptographic algorithms are used for key exchange (such as Diffie-Hellman) with a focus on ensuring that key exchange mechanisms use secure parameters. This will prevent attacks on the key establishment process which could lead to adversary-in-the-middle attacks or cryptographic breaks.",
+   "asvs_level": 3,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "No key exchange: CIPHER does not communicate over a network."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.7.1",
+   "requirement": "Verify that full memory encryption is in use that protects sensitive data while it is in use, preventing access by unauthorized users or processes.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "not_implemented",
+   "checks": [],
+   "note": "No full-memory encryption; out of scope for a desktop app. Deficiency at ASVS L3.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-11.7.2",
+   "requirement": "Verify that data minimization ensures the minimal amount of data is exposed during processing, and ensure that data is encrypted immediately after use or as soon as feasible.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.memory_erasure"
+   ],
+   "note": "Best-effort; Python cannot guarantee erasure (unverified).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.3.1",
+   "requirement": "Verify that a secrets management solution, such as a key vault, is used to securely create, store, control access to, and destroy backend secrets. These could include passwords, key material, integrations with databases and third-party systems, keys and seeds for time-based tokens, other internal secrets, and API keys. Secrets must not be included in application source code or included in build artifacts. For an L3 application, this must involve a hardware-backed solution such as an HSM.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.keystore"
+   ],
+   "note": "Encrypted local key store; not an external vault.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.1",
+   "requirement": "Verify that the application is deployed either without any source control metadata, including the .git or .svn folders, or in a way that these folders are inaccessible both externally and to the application itself.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "Static file serving is limited to the frontend directory.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.2",
+   "requirement": "Verify that debug modes are disabled for all components in production environments to prevent exposure of debugging features and information leakage.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.runtime"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.3",
+   "requirement": "Verify that web servers do not expose directory listings to clients unless explicitly intended.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.downloads_paths"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.4",
+   "requirement": "Verify that using the HTTP TRACE method is not supported in production environments, to avoid potential information leakage.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "TRACE not routed by the framework; not tested explicitly.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.5",
+   "requirement": "Verify that documentation (such as for internal APIs) and monitoring endpoints are not exposed unless explicitly intended.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "OpenAPI docs exist but require the session token.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.6",
+   "requirement": "Verify that the application does not expose detailed version information of backend components.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "The version endpoint returns CIPHER's version to the authenticated user (intended).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-13.4.7",
+   "requirement": "Verify that the web tier is configured to only serve files with specific file extensions to prevent unintentional information, configuration, and source code leakage.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.downloads_paths"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.1",
+   "requirement": "Verify that sensitive data is only sent to the server in the HTTP message body or header fields, and that the URL and query string do not contain sensitive information, such as an API key or session token.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "The one-time launch token is in the launch URL once and exchanged for a cookie; download links use single-use tokens.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.2",
+   "requirement": "Verify that the application prevents sensitive data from being cached in server components, such as load balancers and application caches, or ensures that the data is securely purged after use.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.live_headers"
+   ],
+   "note": "Cache-Control: no-store on API responses.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.3",
+   "requirement": "Verify that defined sensitive data is not sent to untrusted parties (e.g., user trackers) to prevent unwanted collection of data outside of the application's control.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.network_egress"
+   ],
+   "note": "No telemetry or trackers.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.4",
+   "requirement": "Verify that controls around sensitive data related to encryption, integrity verification, retention, how the data is to be logged, access controls around sensitive data in logs, privacy and privacy-enhancing technologies, are implemented as defined in the documentation for the specific data's protection level.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Documented in SECURITY.md; no formal data classification.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.5",
+   "requirement": "Verify that caching mechanisms are configured to only cache responses which have the expected content type for that resource and do not contain sensitive, dynamic content. The web server should return a 404 or 302 response when a non-existent file is accessed rather than returning a different, valid file. This should prevent Web Cache Deception attacks.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.live_headers"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.6",
+   "requirement": "Verify that the application only returns the minimum required sensitive data for the application's functionality. For example, only returning some of the digits of a credit card number and not the full number. If the complete data is required, it should be masked in the user interface unless the user specifically views it.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Only the unstored key-generation endpoint returns a raw key (once); stored keys leave the key store only as password-protected backups.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.7",
+   "requirement": "Verify that sensitive information is subject to data retention classification, ensuring that outdated or unnecessary data is deleted automatically, on a defined schedule, or as the situation requires.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Temporary files and jobs expire (TTL settings).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.2.8",
+   "requirement": "Verify that sensitive information is removed from the metadata of user-submitted files unless storage is consented to by the user.",
+   "asvs_level": 3,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "CIPHER encrypts file content as-is; it does not publish files."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.3.1",
+   "requirement": "Verify that authenticated data is cleared from client storage, such as the browser DOM, after the client or session is terminated. The 'Clear-Site-Data' HTTP response header field may be able to help with this but the client-side should also be able to clear up if the server connection is not available when the session is terminated.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Session cookie is cleared on shutdown; Clear-Site-Data is not sent.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.3.2",
+   "requirement": "Verify that the application sets sufficient anti-caching HTTP response header fields (i.e., Cache-Control: no-store) so that sensitive data is not cached in browsers.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.live_headers"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-14.3.3",
+   "requirement": "Verify that data stored in browser storage (such as localStorage, sessionStorage, IndexedDB, or cookies) does not contain sensitive data, with the exception of session tokens.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code"
+   ],
+   "note": "SAST rule JS-STORAGE-SECRET.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.1.1",
+   "requirement": "Verify that application documentation defines risk based remediation time frames for 3rd party component versions with vulnerabilities and for updating libraries in general, to minimize the risk from these components.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Remediation time frames are proposed in ASSURANCE.md; not yet a formal policy.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.1.2",
+   "requirement": "Verify that an inventory catalog, such as software bill of materials (SBOM), is maintained of all third-party libraries in use, including verifying that components come from pre-defined, trusted, and continually maintained repositories.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "deps.sbom",
+    "deps.lock"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.1.3",
+   "requirement": "Verify that the application documentation identifies functionality which is time-consuming or resource-demanding. This must include how to prevent a loss of availability due to overusing this functionality and how to avoid a situation where building a response takes longer than the consumer's timeout. Potential defenses may include asynchronous processing, using queues, and limiting parallel processes per user and per application.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "KDF cost and large files are documented in PERFORMANCE.md.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.1.4",
+   "requirement": "Verify that application documentation highlights third-party libraries which are considered to be \"risky components\".",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.1.5",
+   "requirement": "Verify that application documentation highlights parts of the application where \"dangerous functionality\" is being used.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "sast.code"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.2.1",
+   "requirement": "Verify that the application only contains components which have not breached the documented update and remediation time frames.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.vulnerabilities"
+   ],
+   "note": "Depends on the availability of advisory data.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.2.2",
+   "requirement": "Verify that the application has implemented defenses against loss of availability due to functionality which is time-consuming or resource-demanding, based on the documented security decisions and strategies for this.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors",
+    "access.unlock_throttle"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.2.3",
+   "requirement": "Verify that the production environment only includes functionality that is required for the application to function, and does not expose extraneous functionality such as test code, sample snippets, and development functionality.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "API docs are served (behind the session).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.2.4",
+   "requirement": "Verify that third-party components and all of their transitive dependencies are included from the expected repository, whether internally owned or an external source, and that there is no risk of a dependency confusion attack.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.lock"
+   ],
+   "note": "Exact versions pinned, but no hash pinning (see finding SCA-NO-HASHES).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.2.5",
+   "requirement": "Verify that the application implements additional protections around parts of the application which are documented as containing \"dangerous functionality\" or using third-party libraries considered to be \"risky components\". This could include techniques such as sandboxing, encapsulation, containerization or network level isolation to delay and deter attackers who compromise one part of an application from pivoting elsewhere in the application.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.1",
+   "requirement": "Verify that the application only returns the required subset of fields from a data object. For example, it should not return an entire data object, as some individual fields should not be accessible to users.",
+   "asvs_level": 1,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Response models return explicit fields.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.2",
+   "requirement": "Verify that where the application backend makes calls to external URLs, it is configured to not follow redirects unless it is intended functionality.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.network_egress"
+   ],
+   "note": "The backend makes no outbound requests except the optional audit lookup.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.3",
+   "requirement": "Verify that the application has countermeasures to protect against mass assignment attacks by limiting allowed fields per controller and action, e.g., it is not possible to insert or update a field value when it was not intended to be part of that action.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "Pydantic request models; unknown fields are ignored rather than rejected.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.4",
+   "requirement": "Verify that all proxying and middleware components transfer the user's original IP address correctly using trusted data fields that cannot be manipulated by the end user, and the application and web server use this correct value for logging and security decisions such as rate limiting, taking into account that even the original IP address may not be reliable due to dynamic IPs, VPNs, or corporate firewalls.",
+   "asvs_level": 2,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "No proxies; loopback only."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.5",
+   "requirement": "Verify that the application explicitly ensures that variables are of the correct type and performs strict equality and comparator operations. This is to avoid type juggling or type confusion vulnerabilities caused by the application code making an assumption about a variable type.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code"
+   ],
+   "note": "Typed models; mypy.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.6",
+   "requirement": "Verify that JavaScript code is written in a way that prevents prototype pollution, for example, by using Set() or Map() instead of object literals.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Not analysed by an automated rule.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-15.3.7",
+   "requirement": "Verify that the application has defenses against HTTP parameter pollution attacks, particularly if the application framework makes no distinction about the source of request parameters (query string, body parameters, cookies, or header fields).",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.2.5",
+   "requirement": "Verify that when logging sensitive data, the application enforces logging based on the data's protection level. For example, it may not be allowed to log certain data, such as credentials or payment details. Other data, such as session tokens, may only be logged by being hashed or masked, either in full or partially.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.log_redaction"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.3.1",
+   "requirement": "Verify that all authentication operations are logged, including successful and unsuccessful attempts. Additional metadata, such as the type of authentication or factors used, should also be collected.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "not_implemented",
+   "checks": [],
+   "note": "Key-store unlock attempts are not written to the application log. Deficiency.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.3.2",
+   "requirement": "Verify that failed authorization attempts are logged. For L3, this must include logging all authorization decisions, including logging when sensitive data is accessed (without logging the sensitive data itself).",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Rejected requests are returned with 401/403; not all are logged.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.3.3",
+   "requirement": "Verify that the application logs the security events that are defined in the documentation and also logs attempts to bypass the security controls, such as input validation, business logic, and anti-automation.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.3.4",
+   "requirement": "Verify that the application logs unexpected errors and security control failures such as backend TLS failures.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Unexpected errors are logged with a reference, not the details, to the client.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.4.1",
+   "requirement": "Verify that all logging components appropriately encode data to prevent log injection.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.log_redaction"
+   ],
+   "note": "Standard logging formatter; no explicit newline encoding.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.4.2",
+   "requirement": "Verify that logs are protected from unauthorized access and cannot be modified.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.data_permissions"
+   ],
+   "note": "Log file is in the private data folder; not tamper-evident. The audit database is (hash chain + signatures).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.4.3",
+   "requirement": "Verify that logs are securely transmitted to a logically separate system for analysis, detection, alerting, and escalation. The aim is to ensure that if the application is breached, the logs are not compromised.",
+   "asvs_level": 2,
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "Desktop application with no central logging system."
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.5.1",
+   "requirement": "Verify that a generic message is returned to the consumer when an unexpected or security-sensitive error occurs, ensuring no exposure of sensitive internal system data such as stack traces, queries, secret keys, and tokens.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.5.2",
+   "requirement": "Verify that the application continues to operate securely when external resource access fails, for example, by using patterns such as circuit breakers or graceful degradation.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "No external resources are used at run time.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.5.3",
+   "requirement": "Verify that the application fails gracefully and securely, including when an exception occurs, preventing fail-open conditions such as processing a transaction despite errors resulting from validation logic.",
+   "asvs_level": 2,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.fail_closed",
+    "crypto.tamper_every_byte"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP ASVS 5.0.0",
+   "id": "ASVS-16.5.4",
+   "requirement": "Verify that a \"last resort\" error handler is defined which will catch all unhandled exceptions. This is both to avoid losing error details that must go to log files and to ensure that an error does not take down the entire application process, leading to a loss of availability.",
+   "asvs_level": 3,
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.input_errors"
+   ],
+   "note": "Last-resort exception handler returns a generic error.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A01",
+   "requirement": "A01:2025 Broken Access Control",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required",
+    "access.csrf_header",
+    "access.host_cors",
+    "access.downloads_paths"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A02",
+   "requirement": "A02:2025 Security Misconfiguration",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.binding",
+    "config.security_headers",
+    "config.runtime",
+    "access.live_headers"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A03",
+   "requirement": "A03:2025 Software Supply Chain Failures",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.lock",
+    "deps.sbom",
+    "deps.vulnerabilities"
+   ],
+   "note": "No hash pinning; advisory data must be supplied.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A04",
+   "requirement": "A04:2025 Cryptographic Failures",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.kat",
+    "crypto.tamper_every_byte",
+    "crypto.nonce_salt",
+    "crypto.algorithms",
+    "crypto.kdf_parameters"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A05",
+   "requirement": "A05:2025 Injection",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code"
+   ],
+   "note": "No SQL in the application (audit store uses bound parameters); DOM output escaped.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A06",
+   "requirement": "A06:2025 Insecure Design",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Threat model exists (THREAT_MODEL.md); not independently reviewed.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A07",
+   "requirement": "A07:2025 Authentication Failures",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required",
+    "access.unlock_throttle",
+    "crypto.password_policy"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A08",
+   "requirement": "A08:2025 Software or Data Integrity Failures",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.tamper_every_byte",
+    "crypto.downgrade",
+    "inventory.files"
+   ],
+   "note": "Release packages are not code-signed (see LIMITATIONS.md).",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A09",
+   "requirement": "A09:2025 Security Logging and Alerting Failures",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.log_redaction"
+   ],
+   "note": "Unlock attempts are not logged.",
+   "na_reason": null
+  },
+  {
+   "framework": "OWASP Top 10:2025",
+   "id": "T10-A10",
+   "requirement": "A10:2025 Mishandling of Exceptional Conditions",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.fail_closed",
+    "crypto.malformed_fuzz",
+    "access.input_errors"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.AM-02",
+   "requirement": "Inventories of software, services and systems are maintained",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "inventory.files",
+    "deps.sbom"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.RA-01",
+   "requirement": "Vulnerabilities in assets are identified, validated and recorded",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code",
+    "deps.vulnerabilities",
+    "external.bandit"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.RA-06",
+   "requirement": "Risk responses are chosen, prioritized, planned, tracked and communicated",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Finding triage and remediation records.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.RA-07",
+   "requirement": "Changes and exceptions are managed, assessed for risk impact, recorded and tracked",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Remediation workflow with approval for security-critical files.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.RA-08",
+   "requirement": "Processes for receiving, analyzing and responding to vulnerability disclosures are established",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "SECURITY.md reporting section.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-ID.IM-02",
+   "requirement": "Improvements are identified from security tests and exercises",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "verify.against_previous"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.AA-01",
+   "requirement": "Identities and credentials for authorized users are managed",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.session_token"
+   ],
+   "note": "Single local user; session token per launch.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.AA-03",
+   "requirement": "Users, services and hardware are authenticated",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.AA-05",
+   "requirement": "Access permissions are defined, managed, enforced and reviewed",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "access.session_required"
+   ],
+   "note": "No roles (single user).",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.DS-01",
+   "requirement": "The confidentiality, integrity and availability of data-at-rest are protected",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.roundtrip",
+    "crypto.tamper_every_byte",
+    "crypto.keystore"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.DS-02",
+   "requirement": "The confidentiality, integrity and availability of data-in-transit are protected",
+   "applicable": false,
+   "declared": null,
+   "checks": [],
+   "note": null,
+   "na_reason": "No network transit: loopback-only local application."
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.DS-10",
+   "requirement": "The confidentiality, integrity and availability of data-in-use are protected",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.memory_erasure"
+   ],
+   "note": "Best effort only.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.DS-11",
+   "requirement": "Backups of data are created, protected, maintained and tested",
+   "applicable": true,
+   "declared": "not_implemented",
+   "checks": [],
+   "note": "CIPHER does not create backups of user data.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.PS-01",
+   "requirement": "Configuration management practices are established and applied",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.runtime",
+    "inventory.files"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.PS-02",
+   "requirement": "Software is maintained, replaced and removed commensurate with risk",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.outdated"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.PS-04",
+   "requirement": "Log records are generated and made available for continuous monitoring",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.log_redaction"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-PR.PS-06",
+   "requirement": "Secure software development practices are integrated and their performance monitored",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "regression.test_suite",
+    "sast.code"
+   ],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-DE.CM-09",
+   "requirement": "Computing hardware and software, runtime environments and their data are monitored",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Audit monitor detects drift in critical files when enabled.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-DE.AE-02",
+   "requirement": "Potentially adverse events are analyzed to better understand associated activities",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST CSF 2.0",
+   "id": "CSF-DE.AE-06",
+   "requirement": "Information on adverse events is provided to authorized staff and tools",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Monitor notifications in the Assurance pages.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PO.1.2",
+   "requirement": "Identify and document security requirements for software",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "verify.doc_claims"
+   ],
+   "note": "SECURITY.md, THREAT_MODEL.md.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PO.3.2",
+   "requirement": "Follow recommended practices to deploy and maintain tools and toolchains",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "external.bandit",
+    "external.ruff_security"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PO.4.1",
+   "requirement": "Define criteria for software security checks",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Assurance-level criteria (assurance.py, ASSURANCE.md).",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PO.4.2",
+   "requirement": "Implement processes to gather and safeguard information to support the criteria",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Signed append-only audit database.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PS.1.1",
+   "requirement": "Store all forms of code based on least privilege",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Private GitHub repository; not assessed by CIPHER.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PS.2.1",
+   "requirement": "Make software integrity verification information available to acquirers",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "SHA-256 checksums published; packages not code-signed.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PS.3.1",
+   "requirement": "Securely archive the necessary files and supporting data for each release",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "Git tags and GitHub releases.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PS.3.2",
+   "requirement": "Collect, safeguard, maintain and share provenance data (e.g. SBOM)",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "deps.sbom"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.1.1",
+   "requirement": "Use risk modeling to identify risks",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": "THREAT_MODEL.md.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.4.1",
+   "requirement": "Acquire and maintain well-secured third-party software",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.lock",
+    "deps.vulnerabilities"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.4.4",
+   "requirement": "Verify that acquired components comply with requirements throughout their life cycles",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.vulnerabilities"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.5.1",
+   "requirement": "Follow secure coding practices",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code",
+    "secrets.scan"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.6.1",
+   "requirement": "Use compiler, interpreter and build tools with security features",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.7.1",
+   "requirement": "Determine whether code review and/or code analysis should be used",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Automated analysis on every audit; no human review recorded.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.7.2",
+   "requirement": "Perform code review and/or analysis based on standards",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "sast.code",
+    "external.bandit"
+   ],
+   "note": "Automated only.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.8.1",
+   "requirement": "Determine whether executable code testing should be performed",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.8.2",
+   "requirement": "Scope the testing, design the tests, perform the testing, and document the results",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "regression.test_suite",
+    "crypto.malformed_fuzz"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-PW.9.1",
+   "requirement": "Define a secure baseline for configuration settings",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.kdf_parameters"
+   ],
+   "note": "Settings permit KDF values below OWASP minimums.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.1.1",
+   "requirement": "Gather information from acquirers, users and public sources on potential vulnerabilities",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.vulnerabilities"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.1.2",
+   "requirement": "Review, analyze and/or test the software's code to identify vulnerabilities",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code",
+    "external.bandit"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.1.3",
+   "requirement": "Have a policy that addresses vulnerability disclosure and remediation",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.2.1",
+   "requirement": "Analyze each vulnerability to gather sufficient information about risk",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Finding records with severity basis and CVSS where applicable.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.2.2",
+   "requirement": "Plan and implement risk responses for vulnerabilities",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [],
+   "note": "Remediation workflow.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.3.1",
+   "requirement": "Analyze identified vulnerabilities to determine their root causes",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST SSDF SP 800-218",
+   "id": "SSDF-RV.3.3",
+   "requirement": "Review the software for similar vulnerabilities to eradicate a class of vulnerabilities",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.5",
+   "requirement": "A.8.5 Secure authentication",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "access.session_required",
+    "access.unlock_throttle"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.8",
+   "requirement": "A.8.8 Management of technical vulnerabilities",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "deps.vulnerabilities",
+    "sast.code"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.9",
+   "requirement": "A.8.9 Configuration management",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "config.runtime"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.12",
+   "requirement": "A.8.12 Data leakage prevention",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.network_egress",
+    "config.log_redaction"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.15",
+   "requirement": "A.8.15 Logging",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "config.log_redaction"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.24",
+   "requirement": "A.8.24 Use of cryptography",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms",
+    "crypto.kat",
+    "crypto.keystore"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.25",
+   "requirement": "A.8.25 Secure development life cycle",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "regression.test_suite"
+   ],
+   "note": "Organisational control: only partly assessable from code. Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.26",
+   "requirement": "A.8.26 Application security requirements",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "verify.doc_claims"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.28",
+   "requirement": "A.8.28 Secure coding",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "sast.code",
+    "external.bandit"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "ISO/IEC 27001:2022 Annex A",
+   "id": "ISO-A.8.29",
+   "requirement": "A.8.29 Security testing in development and acceptance",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "regression.test_suite",
+    "crypto.tamper_every_byte"
+   ],
+   "note": " Mapping of technical evidence only; ISO 27001 certification concerns an organisation's ISMS and cannot be obtained by software.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-38D",
+   "requirement": "AES-GCM mode, 96-bit IV, IV uniqueness per key",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.kat",
+    "crypto.nonce_salt",
+    "crypto.tamper_every_byte"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-FIPS197",
+   "requirement": "AES block cipher",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.kat"
+   ],
+   "note": "Implementation from OpenSSL via pyca/cryptography; not a CMVP-validated module in CIPHER's build.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-132",
+   "requirement": "Password-based key derivation (PBKDF2)",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.kdf_parameters"
+   ],
+   "note": "PBKDF2 option available; Argon2id (RFC 9106) default is NOT a NIST-approved PBKDF (documented deviation).",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-56C/RFC5869",
+   "requirement": "Key derivation with HKDF",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.key_separation"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-90A",
+   "requirement": "Random bit generation",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.rng_quality"
+   ],
+   "note": "Delegated to the OS CSPRNG; unverified.",
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-57",
+   "requirement": "Key management lifecycle",
+   "applicable": true,
+   "declared": "partial",
+   "checks": [
+    "crypto.keystore"
+   ],
+   "note": null,
+   "na_reason": null
+  },
+  {
+   "framework": "NIST cryptographic guidance",
+   "id": "NIST-SP800-131A",
+   "requirement": "Transition: no deprecated algorithms or key lengths",
+   "applicable": true,
+   "declared": "implemented",
+   "checks": [
+    "crypto.algorithms"
+   ],
+   "note": null,
+   "na_reason": null
+  }
+ ]
+}

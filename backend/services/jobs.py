@@ -371,7 +371,8 @@ class JobManager:
         self._finish(job, "succeeded")
 
     def _reencrypt(self, job: Job, upload: Upload, old: ce.Secret, opts: JobOptions) -> None:
-        assert opts.new_secret is not None  # enforced by submit()
+        if opts.new_secret is None:  # enforced by submit(); checked explicitly so it also holds under python -O
+            raise ValueError("Re-encryption needs the new password or key.")
         plain: Path | None = None
         part: Path | None = None
         try:

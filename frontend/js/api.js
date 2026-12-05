@@ -95,3 +95,12 @@ export function startHeartbeat(intervalMs = 5000) {
 }
 
 export function isOnline() { return online; }
+
+/** GET that returns an attachment (audit JSON/PDF reports). */
+export async function getBlob(path) {
+  let res;
+  try { res = await fetch(path, { headers: { ...HEADERS }, credentials: "same-origin", cache: "no-store" }); } catch { setOnline(false); throw new ApiError(OFFLINE, "offline", 0); }
+  if (!res.ok) parseEnvelope(res.status, await res.text());
+  const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  return { blob: await res.blob(), filename: m ? m[1] : "download.bin" };
+}

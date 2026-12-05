@@ -128,6 +128,31 @@ Notes:
 | `DELETE /api/v1/storage/files/{name}` | Deletes a file from the output folder |
 | `POST /api/v1/shutdown` | Quits CIPHER (refused while jobs are running) |
 
+## Security assurance (`/api/v1/audit`)
+
+Same access rules as every other endpoint (session cookie and `X-Cipher-Client: 1`). These endpoints read the
+audit database and start audits. **None of them changes CIPHER's code**: applying a remediation is possible only
+from the command line, with explicit approval flags (see [ASSURANCE.md](ASSURANCE.md)).
+
+| Method and path | Purpose |
+|---|---|
+| `GET /audit/overview` | Dashboard data. Every value carries the `audit_id` of the record it comes from. |
+| `POST /audit/run` | Starts an audit in the background: `{"online": false, "run_test_suite": false, "external_tools": true}`. Returns 202, or 409 if one is already running. |
+| `GET /audit/progress` | `{running, done, total, current}`, then `last_audit_id` or `error` |
+| `GET /audit/checks` | Every registered check (ID, category, component, methodology, required) |
+| `GET /audit/runs/{audit_id}` | One audit: its options, every check result with evidence, and the outcome |
+| `GET /audit/findings?status=&severity=` | Findings, unresolved first |
+| `GET /audit/findings/{id}` | One finding with its full history |
+| `POST /audit/findings/{id}/triage` | `{"status": "false_positive" \| "accepted_risk" \| "open", "justification": "..."}`. A justification of at least 20 characters is required. Triage never resolves a finding. |
+| `GET /audit/frameworks` | Framework control statuses from the latest audit |
+| `GET /audit/chain` | Verifies the hash chain and every signature: `{valid, records, head_hash, problems}` |
+| `GET /audit/export.json?audit_id=` | Signed JSON export (`cipher-audit-export/1`) |
+| `GET /audit/report.pdf?audit_id=` | PDF report |
+| `GET /audit/monitor` / `PUT /audit/monitor` | Monitoring configuration (`enabled`, `interval_hours` 1–720, `drift_minutes` 1–1440, `online`, `run_test_suite`), drift status and notifications |
+| `POST /audit/notifications/{seq}/ack` | Acknowledges a notification (it stays in the history) |
+| `GET /audit/remediation` | Remediation proposals and their outcomes (read-only) |
+| `GET /audit/external-assessments` / `POST …` | Records an external assessment: `{assessor, scope, date, outcome, reference}`. It is shown as "recorded, not verified" and does not change the computed level. |
+
 ## Example (curl)
 
 ```sh

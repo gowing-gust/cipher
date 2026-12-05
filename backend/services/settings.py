@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from ..core import engine as ce
-from ..core.fileops import StorageError, atomic_write, ensure_private_dir, ensure_user_dir
+from ..core.fileops import (
+    StorageError,
+    atomic_write,
+    ensure_private_dir,
+    ensure_user_dir,
+)
 
 
 class SettingsError(ValueError):

@@ -2,6 +2,27 @@
 
 All notable changes to CIPHER. Versions follow semantic versioning. Defect numbers (D1–D14) refer to `PROJECT_AUDIT.md`.
 
+## 2.2.0 — 2026-12-05
+
+### Security auditing and verification (new)
+- **Security auditor** (`python -m backend.audit`, and **Assurance** in the interface). It inventories every tracked file and runs 52 checks: code and secret scanning, configuration, cryptography against the real engine, access control on an isolated in-process instance, dependencies (SBOM, lock, OSV and PyPI when explicitly online), bandit, ruff and pip-audit, the regression suite, documented claims, and a comparison with the previous audit. Results are `pass`, `fail`, `error`, `not_run`, `skipped`, `unverified` and `not_applicable`. Missing evidence is never a pass.
+- **Findings** with CVSS 3.1 (where applicable), evidence, reproduce commands and remediation guidance. Triage needs a written justification, and only a verifying audit resolves a finding.
+- **Remediation** is proposed, approved (`--approve`, plus `--approve-security-critical` for security-critical files), applied on its own git branch, tested before and after, and verified, or else reverted.
+- **Internal assurance levels 0–3** with criteria and evidence. Level 4 (external) is never computed.
+- **Framework mapping** to 167 controls (OWASP ASVS 5.0.0, Top 10:2025, NIST CSF 2.0, SSDF, NIST cryptographic guidance, ISO/IEC 27001 Annex A). A mapping is not compliance.
+- **Monitoring**: drift in security-critical files and settings, plus notifications.
+- **Tamper-evident history**: an append-only SQLite store with hash chaining and Ed25519 signatures, using a separate signing key. It offers signed JSON exports, offline export verification and PDF reports.
+- CI runs a blocking self-audit on every push. Packaged builds include a source copy and manifest so the auditor works inside the package.
+- New docs: ASSURANCE, EXTERNAL_CERTIFICATION_PREP, SECURITY_ASSESSMENT_2.2 and AUDIT_IMPLEMENTATION_PLAN.
+
+### Defects found and fixed before release
+- Separate AI review (same model family, so not independent), findings C1–C7. Secrets could appear unmasked in SAST and bandit excerpts. Triage could unblock critical or high findings. Diff headers could bypass the security-critical approval gate. A verification in which the check errored counted as a fix. A reverted fix could stay resolved. Duplicate JSON keys were accepted in exports. Smaller items: the network opt-in flag, redirects, the policy list and interface filters. Details and regression tests are in [SECURITY_ASSESSMENT_2.2.md](SECURITY_ASSESSMENT_2.2.md).
+- Found by the self-audit: bandit scanned build output, the CLI data folder was created world-readable, three `assert`s guarded runtime conditions, and the comparison with the previous audit reported sibling checks as lost coverage.
+- Found by the packaged build: the auditor read engine source from the import location, and started the frozen executable as a Python interpreter.
+
+### Not changed (awaiting approval)
+- The self-audit reports Argon2id and PBKDF2 setting minimums below OWASP (CF-0021, CF-0022), a missing CSP on 401/403 responses (CF-0024) and a lock file without hashes (CF-0025). The fixes touch security-critical files and need the owner's approval.
+
 ## 2.1.0 — 2026-12-04
 
 ### Cryptography

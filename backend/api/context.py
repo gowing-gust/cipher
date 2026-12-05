@@ -35,8 +35,16 @@ class AppContext:
     log_file: Path | None
     started: float = field(default_factory=time.time)
     server: Any = None  # uvicorn.Server when launched by run.py (enables "Quit CIPHER")
+    _audit: Any = None  # backend.audit.service.AuditService, created on first use
     _links: dict[str, tuple[Path, str, float]] = field(default_factory=dict)
     _links_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    # ---- security auditor (separate subsystem; never touches key material) ----
+    def audit_service(self) -> Any:
+        if self._audit is None:
+            from ..audit.service import AuditService
+            self._audit = AuditService(self.data_dir, config=self.config, settings_fn=lambda: self.settings.settings)
+        return self._audit
 
     # ---- credentials --------------------------------------------------------
     def resolve_secret(self, cred: Any, encrypting: bool) -> ce.Secret:

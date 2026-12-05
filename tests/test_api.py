@@ -43,7 +43,7 @@ def test_status(client):
     assert s["engine"]["algorithm"] == "AES-256-GCM" and s["engine"]["format_version"] == 2
     assert s["engine"]["readable_versions"] == [1, 2]
     from backend import __version__
-    assert s["version"] == __version__ == "2.1.0"
+    assert s["version"] == __version__ == "2.2.0"
 
 
 def test_about_lists_dependencies(client):

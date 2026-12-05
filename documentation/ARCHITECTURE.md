@@ -1,4 +1,4 @@
-# CIPHER Architecture (v2.1)
+# CIPHER Architecture (v2.2)
 
 CIPHER is a single local process. A Python backend owns **all** cryptography, files and state. A browser frontend is purely a user interface: it calls the backend's versioned HTTP API and never performs cryptographic operations itself.
 
@@ -45,8 +45,33 @@ CIPHER is a single local process. A Python backend owns **all** cryptography, fi
 - **`app.py`** is `create_app()`. It wires the configuration, services, middleware, error handlers and static frontend together.
 - **`security.py`** is a pure ASGI middleware. It enforces the session cookie, the `X-Cipher-Client` header, size limits (buffered and replayed JSON bodies; streamed, capped uploads) and the security headers, including the CSP.
 - **`context.py`** contains `AppContext`, the per-app dependency container. It resolves a credential into an engine secret and handles single-use storage links. **`schemas.py`** holds the strict request models.
+- **`routes_audit.py`** exposes the auditor (`/api/v1/audit/*`): read results, start audits, triage, monitoring settings. It cannot apply code changes.
 - **`routes_text.py`, `routes_files.py`, `routes_keys.py` and `routes_system.py`** are thin handlers. `routes_system.py` also serves the bundled documentation from a fixed allow-list. They validate input, call services and engine functions, and wrap results in `{ok, data}`.
 - **`backend/errors.py`** is the single mapping from exceptions to `(HTTP status, code, user message)`. Unknown exceptions become `internal_error` and are logged by type and location only, never by message or traceback content.
+
+### Security auditor: `backend/audit/`
+A separate package that **checks** CIPHER. It never changes the engine's behaviour: it imports the engine
+and services only to test them, in an isolated environment (temporary data folder, in-process copy of the app). The
+application reaches it only through `routes_audit.py` and `AppContext.audit_service()`. The service and its
+database are created on first use, and a failure to start the monitor is logged and ignored, so it cannot stop
+CIPHER from starting. It needs no AI service and no network (except the opt-in OSV/PyPI lookup).
+
+| Module | Responsibility |
+|---|---|
+| `model.py` | Result, severity and methodology constants; `CheckSpec`, `Outcome`, `FindingDraft` |
+| `policy.json`, `frameworks.json` | Exclusions, security-critical paths, declared network egress, documented claims, forbidden terms; 167 framework controls |
+| `inventory.py` | Inventory of every tracked file (`git ls-files`, or the bundled source copy and `SOURCE_MANIFEST.json` in a package) |
+| `sast.py`, `secrets_scan.py` | Python AST rules, JS/HTML/CSS line rules, network-egress rule; secret patterns with masking |
+| `config_audit.py`, `crypto_audit.py`, `access_audit.py`, `asgi_client.py`, `env.py` | Configuration checks; cryptographic tests; access-control tests over real HTTP against an isolated app; the audit environment |
+| `dependencies.py`, `netclient.py` | Lock file, SBOM, OSV and PyPI; `netclient` is the only network code and is disabled unless the audit was started online |
+| `external_tools.py`, `regression.py` | bandit, ruff and pip-audit as separate processes; the project's pytest suite |
+| `verification.py`, `code_audit.py` | Documentation claims, marketing terms, comparison with the previous audit, coverage; inventory and code checks |
+| `findings.py`, `cvss.py` | Finding state (rebuilt from the append-only records), triage rules; CVSS 3.1 base score |
+| `assurance.py`, `frameworks.py` | Level 0–3 criteria (Level 4 never computed); framework control statuses |
+| `runner.py` | Runs the registered checks, records every result, finalises the audit |
+| `store.py`, `signing.py` | Append-only SQLite store with a hash chain and Ed25519 signatures; the signing key in its own folder |
+| `monitor.py`, `remediation.py` | Scheduled audits, drift detection, notifications; approval-gated, test-verified remediation |
+| `service.py`, `export.py`, `report_pdf.py`, `__main__.py` | API-facing service; signed JSON export; PDF writer (no extra dependency); command line |
 
 ### Infrastructure
 - **`config.py`** resolves defaults, then `cipher.toml`, then the environment, then the command line, with validation. When CIPHER runs as a PyInstaller bundle, the per-user application folder is used.
@@ -71,7 +96,8 @@ These are plain ES modules with no framework and no build step. They load nothin
 | `js/components/credential.js` | Password / Stored key / Raw key selector. It is shared by every page and adapts to a container's header (password vs. key, expected key ID). |
 | `js/components/filejob.js` | Upload, format check, job start and progress polling, cancel, result and download. Shared by file encrypt, decrypt and re-encrypt. |
 | `js/components/settings-form.js` | Binds settings controls to `PUT /settings`; shared by both settings pages |
-| `js/pages/*.js` | One module per page: dashboard (Home), text-encrypt, text-decrypt, file-encrypt, file-decrypt, reencrypt, keys, security-settings, app-settings, activity, about, help |
+| `js/pages/*.js` | One module per page: dashboard (Home), text-encrypt, text-decrypt, file-encrypt, file-decrypt, reencrypt, keys, security-settings, app-settings, activity, about, help, and the Assurance pages audit, audit-findings, audit-runs, audit-frameworks, audit-monitor |
+| `js/audit/common.js` | Shared Assurance helpers: result and severity chips, audit and finding dialogs, triage, downloads |
 
 The frontend handles only encoding chores, such as reading a file into an upload or base64url-armouring a `.cipher` text file into a token. Every encryption, decryption, key generation and key-ID computation is a backend call.
 
@@ -92,7 +118,8 @@ The frontend handles only encoding chores, such as reading a file into an upload
 | `tests/test_infrastructure.py` | `fileops`, config resolution, log redaction, launcher checks |
 | `tests/test_v21.py` | Argon2id, rotation, re-encryption, full backup and restore, offline guard, interrupted uploads |
 | `tests/e2e/test_ui.py` | Playwright and Chromium against a real server **or the packaged executable**: onboarding, all pages, wrong-password handling, file round trips, key management, rotation, re-encryption, backup and restore, settings, themes, documentation, no external requests, mobile layout, the real CSP, keyboard access |
-| `packaging/smoke_test.py` | The built and the installed package, through its API |
+| `tests/test_audit_core.py`, `test_audit_scanners.py` | The auditor: store, tamper evidence, CVSS, fail-safe rules, scanners with planted vulnerabilities, remediation gate, API, CLI |
+| `packaging/smoke_test.py` | The built and the installed package, through its API, including an audit inside the package |
 
 ## Extending
 

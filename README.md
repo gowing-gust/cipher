@@ -1,6 +1,6 @@
 # CIPHER
 
-**CIPHER is a standalone, local encryption application for Windows, macOS and Linux.** It encrypts text and files with AES-256-GCM on your own computer. Passwords are protected with Argon2id. The interface opens in your browser but is served only to your own machine. There is no cloud, no account, no telemetry and no network access.
+**CIPHER is a standalone, local encryption application for Windows, macOS and Linux.** It encrypts text and files with AES-256-GCM on your own computer. Passwords are protected with Argon2id. The interface opens in your browser but is served only to your own machine. There is no cloud, no account, no telemetry and no network access. (The one exception is opt-in: the security self-audit can look up known vulnerabilities for CIPHER's dependencies on OSV when you explicitly tick "online"; it sends package names and versions only.)
 
 ![Home](documentation/screenshots/03_dashboard.png)
 
@@ -10,10 +10,11 @@
 - **Re-encrypt a file** with a new key or password. The new copy is verified before it is kept.
 - **Fail-closed by design**: a wrong password or a single modified, truncated or appended byte gives "Authentication failed", and no partial output is ever shown or saved.
 - Optional **hidden file names**, stored encrypted inside the file.
-- **Home**, **Encrypt files**, **Decrypt files**, **Key management**, **Security settings**, **Application settings**, **Activity history** and **About & documentation** pages; dark and light themes; guided onboarding; keyboard and screen-reader support.
+- **Home**, **Encrypt files**, **Decrypt files**, **Key management**, **Security settings**, **Application settings**, **Activity history**, **About & documentation** and **Assurance** pages; dark and light themes; guided onboarding; keyboard and screen-reader support.
+- **Security assurance** (new in 2.2): a built-in auditor scans the whole project (code, secrets, configuration, cryptography, access control, dependencies, documentation claims), records every result with evidence in a signed, hash-chained audit database, tracks findings until a verification test resolves them, maps results to OWASP ASVS, OWASP Top 10, NIST CSF 2.0, NIST SSDF, ISO/IEC 27001 Annex A and NIST crypto guidance, and exports signed JSON and PDF reports. It is an internal self-assessment, **not a certification**. See [ASSURANCE.md](documentation/ASSURANCE.md).
 - **Desktop packages**: a Windows installer (per-user, no administrator rights) and macOS disk images for Apple silicon and Intel. They are built and tested by CI. See [RELEASE_VERIFICATION.md](documentation/RELEASE_VERIFICATION.md).
 
-> CIPHER has **not** been independently audited or certified. It is built from standard primitives (the `cryptography` library, which uses OpenSSL) and has an extensive test suite, but read [SECURITY.md](documentation/SECURITY.md) and [LIMITATIONS.md](documentation/LIMITATIONS.md) before relying on it. No encryption tool can protect data on a computer that is already compromised, or data you have decrypted and left open.
+> CIPHER has **not** been independently audited or certified, and its built-in self-audit is not a substitute for that. It is built from standard primitives (the `cryptography` library, which uses OpenSSL) and has an extensive test suite, but read [SECURITY.md](documentation/SECURITY.md) and [LIMITATIONS.md](documentation/LIMITATIONS.md) before relying on it. No encryption tool can protect data on a computer that is already compromised, or data you have decrypted and left open.
 
 ## Install
 
@@ -48,6 +49,9 @@ All of these are also readable inside the app, under **About & documentation**.
 | [Developer guide](documentation/DEVELOPMENT.md) | Setup, checks, contribution rules, releasing |
 | [Performance](documentation/PERFORMANCE.md) | Measured benchmark results |
 | [Release verification](documentation/RELEASE_VERIFICATION.md) | What was verified for this release, and how |
+| [Security assurance](documentation/ASSURANCE.md) | The built-in auditor: checks, findings, levels, remediation, monitoring, audit database |
+| [Security assessment 2.2](documentation/SECURITY_ASSESSMENT_2.2.md) | Honest results of auditing the auditor and CIPHER 2.2: verified, unverified, needs professional review |
+| [External assessment preparation](documentation/EXTERNAL_CERTIFICATION_PREP.md) | What an independent assessor needs, and what CIPHER cannot provide itself |
 | [Changelog](documentation/CHANGELOG.md) · [Release notes](documentation/RELEASE_NOTES.md) | Release history |
 | [Project audit](documentation/PROJECT_AUDIT.md) | v1 audit findings that drove v2 |
 
@@ -68,7 +72,8 @@ cipher/
 ├── backend/
 │   ├── core/        engine.py (all cryptography, container format) · fileops.py (atomic, non-overwriting I/O)
 │   ├── services/    keystore (rotation, backup) · jobs (uploads, background jobs) · settings · activity
-│   ├── api/         app · security middleware · context · schemas · routes_{text,files,keys,system}
+│   ├── api/         app · security middleware · context · schemas · routes_{text,files,keys,system,audit}
+│   ├── audit/       security auditor (separate from the engine): scanners, crypto/access tests, store, CLI
 │   └── errors.py · config.py · logging_setup.py · launcher.py · platform_integration.py
 ├── frontend/        index.html · css/ (design system, dark/light) · js/ (ES modules: components/, pages/)
 ├── tests/           engine, API, file, infrastructure, v2.1 tests · e2e/ (Playwright)
@@ -88,6 +93,8 @@ cipher/
 | ![](documentation/screenshots/12_security_settings.png) | ![](documentation/screenshots/13_light_home.png) |
 | **Wrong password** | **About & documentation** |
 | ![](documentation/screenshots/05_text_decrypt_wrong_password.png) | ![](documentation/screenshots/20_docs.png) |
+| **Security assurance** | **A finding** |
+| ![](documentation/screenshots/20_assurance_dashboard.png) | ![](documentation/screenshots/22_assurance_finding.png) |
 
 ## License
 

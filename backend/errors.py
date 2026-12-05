@@ -13,7 +13,12 @@ from dataclasses import dataclass
 
 from .core import engine as ce
 from .core.fileops import StorageError, translate_os_error
-from .services.keystore import KeyNotFound, KeystoreError, KeystoreLocked, KeystoreThrottled
+from .services.keystore import (
+    KeyNotFound,
+    KeystoreError,
+    KeystoreLocked,
+    KeystoreThrottled,
+)
 from .services.settings import SettingsError
 
 log = logging.getLogger("cipher.errors")

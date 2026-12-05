@@ -236,7 +236,8 @@ def test_onboarding_guided_first_encryption(browser, server):
 
 
 ALL_ROUTES = ("text-encrypt", "text-decrypt", "file-encrypt", "file-decrypt", "reencrypt", "keys",
-              "security-settings", "app-settings", "activity", "about", "help", "dashboard")
+              "security-settings", "app-settings", "activity", "audit", "audit-findings", "audit-runs",
+              "audit-frameworks", "audit-monitor", "about", "help", "dashboard")
 
 
 @pytest.mark.parametrize("route,title", [
@@ -803,6 +804,56 @@ def test_mobile_layout(browser, server, width):
     assert pg.locator("#scrim").is_hidden()
     assert p.real_errors() == []
     p.close()
+
+
+def test_assurance_pages_run_a_real_audit(ui):
+    """The Assurance pages start a real audit and show only recorded results."""
+    pg = ui.page
+    ui.go("audit")
+    pg.get_by_text("Self-assessment only").wait_for()
+    pg.get_by_role("button", name="Start audit").click()
+    pg.locator("#main [data-body] .assur-level").first.wait_for(timeout=180_000)
+    ui.shot("20_assurance_dashboard")
+    assert pg.get_by_text("Level 4").count() <= 2  # only in the "can never be awarded" explanation / criteria
+    audit_id = pg.locator("#main [data-body] [data-audit]").first.text_content()
+    assert audit_id.startswith("A-")
+    pg.locator("#main [data-body] [data-audit]").first.click()
+    dlg = pg.get_by_role("dialog")
+    dlg.get_by_text("crypto.tamper_every_byte", exact=True).wait_for()
+    pg.wait_for_timeout(500)
+    ui.shot("21_assurance_audit_detail")
+    pg.keyboard.press("Escape")
+
+    ui.go("audit-findings")
+    pg.locator("#main [data-finding]").first.wait_for()
+    pg.locator("#main [data-finding]").first.click()
+    dlg = pg.get_by_role("dialog")
+    dlg.get_by_text("History (append-only)").wait_for()
+    pg.wait_for_timeout(500)
+    ui.shot("22_assurance_finding")
+    dlg.locator("#tj").fill("too short")
+    dlg.get_by_role("button", name="Mark false positive").click()
+    pg.get_by_text("A written justification of at least 20 characters is required.").wait_for()
+    pg.keyboard.press("Escape")
+
+    ui.go("audit-runs")
+    pg.get_by_role("button", name="Verify now").click()
+    pg.get_by_text("Intact").wait_for()
+    ui.shot("23_assurance_reports")
+    with pg.expect_download() as dl:
+        pg.locator("#main [data-dl$='.pdf'], #main [data-dl*='report.pdf']").first.click()
+    assert dl.value.suggested_filename.endswith(".pdf")
+
+    ui.go("audit-frameworks")
+    pg.locator("#main table tbody tr").first.wait_for()
+    pg.select_option("#fx", "Not implemented")
+    ui.shot("24_assurance_frameworks")
+
+    ui.go("audit-monitor")
+    pg.get_by_text("Enable monitoring").wait_for()
+    pg.get_by_role("button", name="Save").click()
+    pg.get_by_text("Monitoring settings saved").wait_for()
+    ui.shot("25_assurance_monitor")
 
 
 def test_quit_stops_server(browser, server):

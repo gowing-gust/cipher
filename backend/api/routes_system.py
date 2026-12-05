@@ -89,6 +89,9 @@ DOCS: dict[str, tuple[str, str]] = {
     "development": ("Developer guide", "documentation/DEVELOPMENT.md"),
     "performance": ("Performance", "documentation/PERFORMANCE.md"),
     "release-verification": ("Release verification", "documentation/RELEASE_VERIFICATION.md"),
+    "assurance": ("Security assurance", "documentation/ASSURANCE.md"),
+    "security-assessment": ("Security assessment 2.2", "documentation/SECURITY_ASSESSMENT_2.2.md"),
+    "external-assessment": ("External assessment preparation", "documentation/EXTERNAL_CERTIFICATION_PREP.md"),
     "changelog": ("Changelog", "documentation/CHANGELOG.md"),
 }
 

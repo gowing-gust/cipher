@@ -30,14 +30,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .. import __version__
 from ..config import Config
 from ..core import engine as ce
-from ..core.fileops import ensure_private_dir, remove_stale_parts
-from ..core.fileops import StorageError
+from ..core.fileops import StorageError, ensure_private_dir, remove_stale_parts
 from ..errors import AppError, classify, log_unexpected
 from ..services.activity import ActivityLog
 from ..services.jobs import Job, JobManager, UploadStore
 from ..services.keystore import Keystore, KeystoreError
 from ..services.settings import SettingsError, SettingsStore
-from . import routes_files, routes_keys, routes_system, routes_text
+from . import routes_audit, routes_files, routes_keys, routes_system, routes_text
 from .context import AppContext
 from .security import LocalSecurityMiddleware
 
@@ -106,7 +105,14 @@ def create_app(data_dir: Path | str | None = None, frontend_dir: Path | str | No
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         log.info("CIPHER %s API ready (data directory %s)", __version__, data_path)
+        try:
+            ctx.audit_service().scheduler.start()  # acts only if monitoring was enabled by the administrator
+        except Exception as e:  # noqa: BLE001 - the auditor must never stop CIPHER from starting
+            log.warning("Security auditor unavailable: %s", type(e).__name__)
         yield
+        if ctx._audit is not None:
+            with contextlib.suppress(Exception):
+                ctx._audit.close()
         jobs.shutdown()
         keystore.lock()
         log.info("CIPHER stopped; temporary files removed and key store locked")
@@ -151,7 +157,7 @@ def create_app(data_dir: Path | str | None = None, frontend_dir: Path | str | No
                      MemoryError, ValueError, Exception):
         app.add_exception_handler(exc_type, _known)
 
-    for module in (routes_system, routes_text, routes_files, routes_keys):
+    for module in (routes_system, routes_text, routes_files, routes_keys, routes_audit):
         app.include_router(module.router)
 
     if frontend_dir:

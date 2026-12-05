@@ -1,7 +1,7 @@
 ; Inno Setup 6 script for the CIPHER Windows installer.
 ;
 ; Build (after packaging/build_desktop.py has produced packaging\dist\cipher\):
-;   iscc /DAppVersion=2.1.0 /DArch=x64 packaging\windows\cipher.iss
+;   iscc /DAppVersion=2.2.0 /DArch=x64 packaging\windows\cipher.iss
 ;
 ; The installer is per-user and never asks for administrator rights
 ; (PrivilegesRequired=lowest). It installs to %LOCALAPPDATA%\Programs\CIPHER

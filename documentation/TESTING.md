@@ -1,13 +1,14 @@
 # Testing CIPHER
 
-CIPHER has four layers of automated checks. Any failure in any of them blocks a release (see [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) for the recorded results of 2.1.0).
+CIPHER has five layers of automated checks. Any failure in any of them blocks a release (see [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) for the recorded results of 2.1.0).
 
 | Layer | What | Command |
 |---|---|---|
 | Unit and integration | engine, file handling, key store, API, configuration | `python -m pytest tests --ignore=tests/e2e` |
 | Browser end-to-end | the real interface in headless Chromium against a real server | `python -m pytest tests/e2e` |
 | Packaged build | the built executable, through its real API | `python packaging/smoke_test.py <executable>` |
-| Static and supply chain | lint, types, known-vulnerable dependencies | `ruff`, `mypy`, `pip-audit` |
+| Static and supply chain | lint, types, known-vulnerable dependencies | `ruff`, `mypy`, `pip-audit`, `bandit` |
+| Security self-audit | the built-in auditor over the whole project (see [ASSURANCE.md](ASSURANCE.md)) | `python -m backend.audit run --online --tests` |
 
 ## Running the tests
 
@@ -53,6 +54,33 @@ pip-audit -r requirements.lock
 | Offline operation | `test_v21.py` → `test_no_outbound_network_during_full_workflow` (blocks every non-loopback socket during a full workflow), `test_backend_has_no_network_client_code`; e2e → `test_interface_makes_no_external_requests` |
 | No secrets in logs | `test_infrastructure.py` → `test_redaction`, `test_log_file_written_and_redacted`; `test_api.py` → `test_activity_log_has_no_secrets` |
 | Interface cannot report false success | e2e → `test_file_round_trip_download` (wrong password shows failure and no download button), `test_text_round_trip_and_failures`; API success is produced only after verification (`test_files.py` → `test_tampered_last_chunk_fails_closed`) |
+
+## Tests of the security auditor
+
+The auditor is tested like any other component (41 tests). It is also run over the project in CI, and its JSON
+and PDF reports are uploaded with the build artifacts.
+
+| Requirement | Tests (file → function) |
+|---|---|
+| History persists across restarts | `test_audit_core.py` → `test_store_chain_verifies_and_persists_across_restarts`; `test_audit_scanners.py` → `test_audit_api_routes` (new service instance on the same folder) |
+| Tamper evidence | `test_audit_core.py` → `test_store_detects_tampering` (edited payload, deleted record, bad signature, reordering; append-only triggers are dropped first to simulate a direct attacker), `test_store_has_no_update_or_delete_api`, `test_export_is_signed_and_tampering_is_detected` |
+| Signing key protected separately | `test_audit_core.py` → `test_signing_key_is_separate_and_private` |
+| Severity | `test_audit_core.py` → `test_cvss_reference_scores` (published CVSS 3.1 vectors), `test_cvss_rejects_invalid_vectors`, `test_cvss_property_bounds_and_monotonic_impact` (Hypothesis) |
+| No sensitive data in reports | `test_audit_core.py` → `test_secret_mask_never_reveals_more_than_a_prefix` (Hypothesis); `test_audit_scanners.py` → `test_sast_and_secret_scanner_find_planted_vulnerabilities` (the planted key is assembled at run time and checked to be absent from the database) |
+| No network unless authorised | `test_audit_core.py` → `test_network_client_is_disabled_unless_explicitly_enabled`; `test_v21.py` → `test_backend_has_no_network_client_code` |
+| Real vulnerabilities are found | `test_audit_scanners.py` → `test_sast_and_secret_scanner_find_planted_vulnerabilities` (eval, pickle, shell, HTML sink, AWS-style key in a temporary tree), `test_clean_code_produces_no_findings` |
+| Fixes are verified, not assumed | `test_audit_core.py` → `test_fix_applied_is_not_resolution`, `test_triage_requires_justification_and_cannot_resolve`; `test_audit_scanners.py` → `test_remediation_gate_and_verified_fix` (temporary git repository: refused without approval, then applied, tests before and after, verification audit resolves it) |
+| Approval for security-critical changes | `test_audit_scanners.py` → `test_security_critical_change_needs_second_approval` |
+| Fail-safe rules | `test_audit_core.py` → `test_missing_evidence_is_never_a_pass`, `test_partial_audit_never_passes_any_level`, `test_incomplete_or_partial_audit_cannot_reach_level_3`, `test_unresolved_critical_blocks_and_level_4_is_never_awarded`, `test_unverified_crypto_property_is_reported_as_unverified`, `test_failed_check_stays_visible_in_frameworks`, `test_partial_audit_is_recorded_as_incomplete`; `test_audit_scanners.py` → `test_cli_offline_audit_is_incomplete_and_exit_code_signals_it` |
+| Whole project inspected | `test_audit_scanners.py` → `test_real_tree_audit_inspects_every_tracked_file` |
+| API and interface | `test_audit_scanners.py` → `test_audit_api_routes`, `test_audit_api_requires_session`; e2e → `test_assurance_pages_run_a_real_audit` (runs a real audit from the browser) |
+| Reports | `test_audit_core.py` → `test_pdf_report_is_a_valid_pdf`; `packaging/smoke_test.py` runs an audit inside the packaged build and downloads the PDF |
+| Review regressions (C1–C6) | `test_audit_scanners.py` → `test_secret_on_a_line_flagged_by_another_rule_is_masked_everywhere`, `test_diff_header_tricks_cannot_bypass_the_security_critical_gate` (deletion, odd prefix, hidden second file, rename), `test_fix_is_reverted_and_reopened_when_the_verifying_check_does_not_run`; `test_audit_core.py` → `test_triage_never_unblocks_a_critical_or_high_finding`, `test_export_with_duplicate_keys_is_rejected` |
+| Comparison with the previous audit | `test_audit_core.py` → `test_comparison_with_previous_audit_ignores_same_phase_checks` |
+
+The crypto checks of the auditor (`crypto.*`) are deliberately separate from the engine's unit tests. They run
+in the auditor's isolated environment, record their inputs (seeds, sizes, byte positions) as evidence, and are
+reproducible with `python -m backend.audit run --only crypto`. The fuzzing seed is fixed and recorded.
 
 ## Browser tests
 
